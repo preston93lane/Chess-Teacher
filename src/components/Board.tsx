@@ -305,6 +305,8 @@ function BoardImpl({
   const theme = settings.boardTheme;
   const markMap = new Map(marks.map((m) => [sqIndex(m.sq), m.color ?? 'focus']));
   const hintSet = new Set((hintSquares ?? []).map(sqIndex));
+  // "Your" side: the side you can move, else the side at the bottom of the board.
+  const mine: Color = movable === 'w' || movable === 'b' ? movable : orientation;
   const lastFrom = lastMove ? sqIndex(lastMove[0]) : -1;
   const lastTo = lastMove ? sqIndex(lastMove[1]) : -1;
   const preFrom = premove ? sqIndex(premove[0]) : -1;
@@ -318,7 +320,8 @@ function BoardImpl({
       const sq = r * 8 + f;
       const light = (f + r) % 2 === 1;
       const cls = ['sq', light ? 'sq-light' : 'sq-dark'];
-      if (sq === lastFrom || sq === lastTo) cls.push('sq-last');
+      if (sq === lastFrom) cls.push('sq-last', 'sq-last-from');
+      if (sq === lastTo) cls.push('sq-last', 'sq-last-to');
       if (sq === preFrom || sq === preTo) cls.push('sq-premove');
       if (fogSet.has(sq)) cls.push('sq-fog');
       if (sq === selected) cls.push('sq-selected');
@@ -367,7 +370,7 @@ function BoardImpl({
               }
             : { transform: `translate(${x * 100}%, ${y * 100}%)` };
           return (
-            <div key={p.id} className={`piece${dragging ? ' piece-drag' : ''}${rotateColor && p.key[0] === rotateColor && !dragging ? ' piece-flip' : ''}`} style={style}>
+            <div key={p.id} className={`piece${dragging ? ' piece-drag' : ''}${p.key[0] !== mine ? ' piece-theirs' : ''}${p.sq === lastTo ? ' piece-landed' : ''}${rotateColor && p.key[0] === rotateColor && !dragging ? ' piece-flip' : ''}`} style={style}>
               <img src={pieceSrc(p.key)} alt={p.key} draggable={false} />
             </div>
           );

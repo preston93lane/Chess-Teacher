@@ -32,6 +32,8 @@
   --sq-light: #e7e1d3;
   --sq-dark: #7182ad;
   --sq-last: rgba(80, 214, 198, 0.42);
+  --sq-last-to: rgba(80, 214, 198, 0.6);
+  --sq-last-ring: rgba(40, 190, 172, 0.95);
   --sq-select: rgba(80, 214, 198, 0.62);
 
   --radius-lg: 18px;
@@ -329,7 +331,16 @@ button.list-item:hover { background: var(--surface-2); }
 .sq { position: relative; }
 .sq-light { background: var(--sq-light); }
 .sq-dark { background: var(--sq-dark); }
+/* Last move: the square it came from gets a soft tint and an outline, the square it
+   landed on a stronger tint that pulses once, so the move is easy to follow. */
 .sq-last::after { content: ''; position: absolute; inset: 0; background: var(--sq-last); }
+.sq-last-from::after { opacity: 0.6; box-shadow: inset 0 0 0 3px var(--sq-last-ring); }
+.sq-last-to::after { background: var(--sq-last-to); animation: sq-land 0.9s ease-out 0.25s 1 both; }
+@keyframes sq-land {
+  0% { box-shadow: inset 0 0 0 0 var(--sq-last-ring); }
+  35% { box-shadow: inset 0 0 0 5px var(--sq-last-ring); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
 .sq-selected::after { content: ''; position: absolute; inset: 0; background: var(--sq-select); }
 .sq-check { background: radial-gradient(circle, #ff4d63 0%, rgba(255, 77, 99, 0.55) 40%, transparent 72%), var(--sq-dark); }
 .sq-light.sq-check { background: radial-gradient(circle, #ff4d63 0%, rgba(255, 77, 99, 0.55) 40%, transparent 72%), var(--sq-light); }
@@ -350,6 +361,14 @@ button.list-item:hover { background: var(--surface-2); }
   position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%;
   transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
   will-change: transform;
+}
+/* The opponent's pieces glide a little slower so you can see where they came from. */
+.piece-theirs { transition: transform 0.42s cubic-bezier(0.45, 0, 0.2, 1); }
+.piece-theirs.piece-landed:not(.piece-flip) img { animation: piece-land 0.3s ease-out 0.38s 1 both; }
+@keyframes piece-land { 0% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .piece, .piece-theirs { transition-duration: 0.12s; }
+  .sq-last-to::after, .piece-landed img { animation: none !important; }
 }
 .piece img { width: 100%; height: 100%; }
 .piece-drag { filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35)); }

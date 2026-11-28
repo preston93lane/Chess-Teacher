@@ -229,7 +229,7 @@ function PlayView({ color, onFinish }: { color: Color; onFinish: (r: UserMoveRec
   const userMoves = recs.current.length;
   return (
     <>
-      <RookieSays mood={say.mood}>
+      <RookieSays mood={say.mood} fixed>
         <p className="pl-text">{say.text}</p>
         <p className="pl-sub">
           Placement game · move {Math.floor(sans.length / 2) + 1}
@@ -263,7 +263,7 @@ function ResultView({ result, records, onDone }: { result: PlacementResult; reco
         <Rookie mood="cheer" size={100} className="rookie-celebrate" />
         <span className="ls-kicker">Placement rating</span>
         <h1 className="pg-elo">~{result.elo}</h1>
-        <p className="ls-line">A rough estimate from one game{result.priorWeight > 0.4 ? ', blended with what you told me' : ''}. It’ll sharpen as you play.</p>
+        <p className="ls-line">A rough estimate from one game{result.priorWeight > 0.4 ? ', blended with what you told me' : ''}. I aim a little low on purpose — it’s better to breeze through a few lessons than to miss the ones you need.</p>
       </div>
       <div className="pg-tiles">
         <div>

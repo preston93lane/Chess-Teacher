@@ -22,7 +22,7 @@ describe('placement game', () => {
     const bad = [...Array(12)].map(() => rec(30, -150)).concat([...Array(6)].map(() => rec(400, 20, 400, 'generous')));
     const g = scorePlacement(good, 1000, 'win');
     const b = scorePlacement(bad, 1000, 'loss');
-    expect(g.elo).toBeGreaterThan(1500);
+    expect(g.elo).toBeGreaterThan(1300);
     expect(b.elo).toBeLessThan(800);
     expect(g.punished).toBe(6);
     expect(b.punished).toBe(0);
@@ -67,5 +67,15 @@ describe('puzzle tags', () => {
     const n = db.puzzles.filter((p) => p[7] >= 0).length;
     expect(n).toBeGreaterThan(10000);
     expect(db.families.length).toBeGreaterThan(50);
+  });
+});
+
+describe('placement leans low', () => {
+  it('rates a decent-but-imperfect game below the quiz answer when the quiz is lower', () => {
+    // ~40 cp average loss, punishes most gifts: a typical ~1100 game against a shallow judge.
+    const moves = [...Array(10)].map((_, i) => rec(20, i % 3 === 0 ? -100 : 0)).concat([...Array(5)].map((_, i) => rec(350, i < 4 ? 330 : 50, 350, 'generous')));
+    const r = scorePlacement(moves, 1000, 'win');
+    expect(r.elo).toBeLessThanOrEqual(1150);
+    expect(startUnitFor(r.elo).rating).toBeLessThanOrEqual(r.elo - 150);
   });
 });

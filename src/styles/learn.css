@@ -53,6 +53,15 @@
   content: ''; position: absolute; left: -11px; bottom: 14px; width: 0; height: 0;
   border-style: solid; border-width: 9px 11px 9px 0;
 }
+.rookie-says.is-fixed { height: var(--says-h, 140px); align-items: flex-end; margin-bottom: 8px; }
+.rookie-says.is-fixed .rookie-bubble {
+  height: 100%; margin-bottom: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.rookie-says.is-fixed .rookie-bubble > :first-child { margin-top: auto; }
+.rookie-says.is-fixed .rookie-bubble > :last-child { margin-bottom: auto; }
+.rookie-says.is-fixed .pl-text { font-size: 15.5px; line-height: 1.4; }
+@media (min-width: 640px) { .rookie-says.is-fixed { --says-h: 130px; } }
 .rookie-bubble::before { border-color: transparent var(--line) transparent transparent; left: -13px; }
 .rookie-bubble::after { border-color: transparent var(--surface) transparent transparent; }
 

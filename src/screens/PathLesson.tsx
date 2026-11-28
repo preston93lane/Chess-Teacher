@@ -77,7 +77,7 @@ function StaticBoard({ step }: { step: SayStep | ChoiceStep }) {
 function SayView({ step, onDone, crown }: StepProps<SayStep>) {
   return (
     <>
-      <RookieSays mood={step.mood ?? 'happy'} crown={crown}>
+      <RookieSays mood={step.mood ?? 'happy'} crown={crown} fixed={hasBoard(step)}>
         <p className="pl-text">{step.text}</p>
       </RookieSays>
       {hasBoard(step) && <StaticBoard step={step} />}
@@ -105,7 +105,7 @@ function LineView({ step, onDone, crown }: StepProps<LineStep>) {
   };
   return (
     <>
-      <RookieSays mood={cur?.comment ? 'think' : 'happy'} crown={crown}>
+      <RookieSays mood={cur?.comment ? 'think' : 'happy'} crown={crown} fixed>
         {cur ? (
           <p className="pl-text">
             <b>{label(idx - 1)}</b> {cur.comment ?? ''}
@@ -268,7 +268,7 @@ function MoveView({ step, onDone, onMistake, crown }: StepProps<MoveStep>) {
   const bubble = solved ? step.text : s.state === 'wrong' || s.wrongs > 0 ? (s.wrongs >= 2 ? `Not quite. Play ${s.expectedMove?.san ?? 'the arrow'}.` : `Not quite — try again.${step.hint ? ` ${step.hint}` : ''}`) : step.text;
   return (
     <>
-      <RookieSays mood={mood} crown={crown}>
+      <RookieSays mood={mood} crown={crown} fixed>
         <p className="pl-text">{bubble}</p>
         {!solved && <p className="pl-sub">{side === 'w' ? 'White' : 'Black'} to move</p>}
       </RookieSays>
@@ -320,7 +320,7 @@ function ChoiceView({ step, onDone, onMistake, crown }: StepProps<ChoiceStep>) {
   };
   return (
     <>
-      <RookieSays mood={picked === null ? 'think' : ok ? 'cheer' : 'oops'} crown={crown}>
+      <RookieSays mood={picked === null ? 'think' : ok ? 'cheer' : 'oops'} crown={crown} fixed={hasBoard(step)}>
         <p className="pl-text">{step.text}</p>
       </RookieSays>
       {hasBoard(step) && <StaticBoard step={step} />}
@@ -404,7 +404,7 @@ function PuzzlesView({ step, node, onDone, onMistake, onPuzzle, crown }: StepPro
   };
   return (
     <>
-      <RookieSays mood={result === null ? 'think' : result ? 'cheer' : 'oops'} crown={crown}>
+      <RookieSays mood={result === null ? 'think' : result ? 'cheer' : 'oops'} crown={crown} fixed>
         <p className="pl-text">{k === 0 && result === null ? step.text : result === null ? `${side === 'w' ? 'White' : 'Black'} to move. Find the best move.` : result ? praise() : 'That wasn’t it — watch the solution.'}</p>
         <p className="pl-sub">
           Puzzle {k + 1} of {list.length} · rated {p.rating}
@@ -461,7 +461,7 @@ function PlayLineView({ step, onDone, onMistake, crown }: StepProps<PlayLineStep
   const lastComment = s.idx > 0 ? parsed.comments[s.idx - 1] : undefined;
   return (
     <>
-      <RookieSays mood={solved ? 'cheer' : s.state === 'wrong' ? 'oops' : 'think'} crown={crown}>
+      <RookieSays mood={solved ? 'cheer' : s.state === 'wrong' ? 'oops' : 'think'} crown={crown} fixed>
         <p className="pl-text">
           {solved ? 'Perfect — that’s the whole line.' : s.state === 'wrong' || s.wrongs > 0 ? `Not this one. Your move here is ${s.expectedMove?.san ?? '—'}.` : lastComment ?? step.text}
         </p>

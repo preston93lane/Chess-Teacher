@@ -144,7 +144,7 @@ function QuestionView({ q, picked, onPick }: { q: (typeof QUIZ)[number]; picked?
   const pos = useMemo(() => (q.pgn || q.fen ? diagramPosition({ fen: q.fen, pgn: q.pgn }) : null), [q]);
   return (
     <>
-      <RookieSays mood="think">
+      <RookieSays mood="think" fixed={!!pos}>
         <p className="pl-text">{q.ask}</p>
       </RookieSays>
       {pos && (

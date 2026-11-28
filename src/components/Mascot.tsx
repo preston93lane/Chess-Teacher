@@ -92,10 +92,14 @@ function Mouth({ mood }: { mood: Mood }) {
   }
 }
 
-/** Rookie with a speech bubble. */
-export function RookieSays({ mood = 'happy', children, crown, size = 64 }: { mood?: Mood; children: ReactNode; crown?: boolean; size?: number }) {
+/**
+ * Rookie with a speech bubble. `fixed` gives the bubble a constant height (the
+ * text scrolls inside it if it's ever too long) so a board below never moves
+ * when Rookie says something longer or shorter.
+ */
+export function RookieSays({ mood = 'happy', children, crown, size = 64, fixed = false }: { mood?: Mood; children: ReactNode; crown?: boolean; size?: number; fixed?: boolean }) {
   return (
-    <div className="rookie-says">
+    <div className={`rookie-says${fixed ? ' is-fixed' : ''}`}>
       <Rookie mood={mood} size={size} crown={crown} />
       <div className="rookie-bubble" aria-live="polite">
         {children}

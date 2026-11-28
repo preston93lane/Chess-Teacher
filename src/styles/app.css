@@ -387,7 +387,8 @@ button.list-item:hover { background: var(--surface-2); }
 .evalbar.is-pending { opacity: 0.7; }
 @media (min-width: 600px) { .evalbar { width: 18px; } .evalbar-label { font-size: 10px; } }
 
-.player-tag { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 2px; font-weight: 650; }
+.player-tag { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 2px; font-weight: 650; white-space: nowrap; overflow: hidden; }
+.player-tag .thinking { display: inline-flex; height: 20px; align-items: center; overflow: hidden; }
 .player-tag .muted { font-weight: 500; font-size: 14px; }
 .player-tag .thinking { margin-left: auto; }
 
@@ -549,3 +550,10 @@ button.list-item:hover { background: var(--surface-2); }
   .page-header-actions .row { flex-wrap: wrap; gap: 8px; }
 }
 .puzzle-side { margin-bottom: 12px; }
+
+/* Keep the board still during play: one-line header subtitle, and on phones enough
+   room below the board that shrinking coach text can't pull the page up. */
+.board-screen-page .page-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) {
+  .board-screen-page .side-col { min-height: 60dvh; }
+}

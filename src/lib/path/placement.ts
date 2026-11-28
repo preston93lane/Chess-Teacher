@@ -120,29 +120,33 @@ export interface PlacementResult {
   notes: string[];
 }
 
+// Deliberately conservative: the engine judging the game searches shallowly
+// and misses some of the player's mistakes, and Rookie's late gifts are easy.
+// Better to start a little low and skip lessons than to start too high.
 const ACC_ELO: [number, number][] = [
   [30, 300],
-  [45, 450],
-  [55, 650],
-  [65, 900],
-  [72, 1150],
-  [78, 1400],
-  [84, 1650],
-  [89, 1900],
-  [93, 2150],
-  [97, 2400],
+  [50, 400],
+  [60, 550],
+  [70, 700],
+  [77, 850],
+  [83, 1000],
+  [88, 1200],
+  [92, 1450],
+  [95, 1700],
+  [98, 2000],
 ];
 
-// Average centipawn loss → rating (rough, from published club-level statistics).
+// Average centipawn loss → rating.
 const ACPL_ELO: [number, number][] = [
-  [12, 2400],
-  [20, 2100],
-  [30, 1800],
-  [45, 1500],
-  [65, 1200],
-  [90, 950],
-  [130, 700],
-  [200, 450],
+  [10, 2100],
+  [16, 1800],
+  [24, 1500],
+  [34, 1250],
+  [48, 1050],
+  [65, 850],
+  [90, 650],
+  [130, 500],
+  [200, 350],
   [300, 300],
 ].map(([a, e]) => [-a, e] as [number, number]).reverse() as [number, number][];
 
@@ -181,19 +185,20 @@ export function scorePlacement(moves: UserMoveRecord[], prior: number, result: '
 
   // Win%-accuracy is lenient once a game is lost; average centipawn loss is not.
   const skillElo = interpAcpl(acpl) * 0.65 + interp(ACC_ELO, accuracy) * 0.35;
-  const punishElo = chances ? 450 + 1450 * (punished / chances) : skillElo;
-  const wP = Math.min(1.5, chances * 0.45);
+  // Punishing a hanging piece is a beginner-to-club skill, so it can only lift the estimate so far.
+  const punishElo = chances ? 400 + 900 * (punished / chances) : skillElo;
+  const wP = Math.min(1, chances * 0.3);
   let gameElo = (skillElo * 2 + punishElo * wP) / (2 + wP);
   if (counted.length && blunders / counted.length >= 0.2) gameElo = Math.min(gameElo, 900);
   // How the player came out of Rookie's full-strength opening phase.
   const afterStrong = moves.find((m) => m.phase !== 'strong')?.before ?? moves[moves.length - 1]?.after ?? 0;
   if (afterStrong <= -600) gameElo = Math.min(gameElo, 850);
   else if (afterStrong <= -300) gameElo = Math.min(gameElo, 1100);
-  else if (afterStrong >= -60 && moves.length >= 8 && acpl < 60) gameElo = Math.max(gameElo, 1000);
   if (result === 'loss' && moves.length < 14) gameElo -= 150;
-  if (result === 'win') gameElo += 60;
   const priorWeight = Math.max(0.15, 1 - Math.min(0.85, counted.length / 16));
-  const elo = clamp(Math.round((gameElo * (1 - priorWeight) + prior * priorWeight) / 25) * 25, 300, 2300);
+  // Lean low: when the quiz answer is lower than the game, trust it more; then shade down.
+  const pw = prior < gameElo ? Math.max(priorWeight, 0.35) : priorWeight;
+  const elo = clamp(Math.round((gameElo * (1 - pw) + prior * pw - 100) / 25) * 25, 300, 2200);
 
   const notes: string[] = [];
   if (strong.length >= 3) {
@@ -264,10 +269,10 @@ export function unitSpots(): UnitSpot[] {
   return out;
 }
 
-/** The unit to start at for a rating: a little below it, so gaps get filled. */
+/** The unit to start at for a rating: well below it, so gaps get filled. */
 export function startUnitFor(rating: number): UnitSpot {
   const spots = unitSpots();
-  const target = rating - 100;
+  const target = rating - 200;
   let pick = spots[0];
   for (const s of spots) if (s.rating <= target) pick = s;
   return pick;

@@ -460,3 +460,4 @@
 
 .learn-node-wrap.is-before .learn-node { opacity: 0.7; }
 .learn-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pl-foot-pause { display: inline-flex; align-items: center; gap: 6px; margin-right: 0; }

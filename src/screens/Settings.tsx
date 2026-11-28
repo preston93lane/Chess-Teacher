@@ -3,24 +3,10 @@ import { engine, threadsAvailable } from '../lib/engine/stockfish';
 import { Download, RefreshCw, Upload, Trash2 } from 'lucide-react';
 import { syncGames } from '../lib/sync';
 import { entries, set as idbSet, clear as idbClear } from 'idb-keyval';
-import { useApp, type BoardTheme, type ThemePref } from '../lib/store/app';
+import { useApp } from '../lib/store/app';
 import { Button, Header, Section, Segmented, Sheet, Toggle } from '../components/ui';
-import { MiniBoard } from '../components/MiniBoard';
-import { PIECE_SETS, pieceUrl } from '../lib/pieces';
+import { AppearanceSettings } from '../components/AppearanceSettings';
 import { toast } from '../components/Toast';
-
-const BOARD_THEMES: { id: BoardTheme; name: string }[] = [
-  { id: 'slate', name: 'Slate' },
-  { id: 'walnut', name: 'Walnut' },
-  { id: 'brown', name: 'Brown' },
-  { id: 'green', name: 'Tournament' },
-  { id: 'blue', name: 'Ice' },
-  { id: 'sage', name: 'Sage' },
-  { id: 'purple', name: 'Lavender' },
-  { id: 'coral', name: 'Coral' },
-  { id: 'mono', name: 'Graphite' },
-  { id: 'night', name: 'Night' },
-];
 
 export function SettingsScreen() {
   const s = useApp((x) => x.settings);
@@ -62,54 +48,13 @@ export function SettingsScreen() {
     <div className="page page-narrow">
       <Header title="Settings" backTo="/" />
       <Section title="Appearance">
-        <div className="field">
-          <span className="field-label">Theme</span>
-          <Segmented
-            value={s.theme}
-            onChange={(v: ThemePref) => update({ theme: v })}
-            options={[
-              { value: 'dark', label: 'Dark' },
-              { value: 'light', label: 'Light' },
-              { value: 'system', label: 'System' },
-            ]}
-          />
-        </div>
-        <div className="field mt16">
-          <span className="field-label">Board</span>
-          <div className="theme-swatches">
-            {BOARD_THEMES.map((t) => (
-              <button key={t.id} className={`swatch${s.boardTheme === t.id ? ' is-on' : ''}`} onClick={() => update({ boardTheme: t.id })} aria-pressed={s.boardTheme === t.id}>
-                <div className={`board-${t.id}`}>
-                  <MiniBoard fen="r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3" className={`board-${t.id}`} />
-                </div>
-                <span>{t.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field mt16">
-          <span className="field-label">Pieces</span>
-          <div className="piece-sets">
-            {PIECE_SETS.map((p) => (
-              <button key={p.id} className={`piece-set${(s.pieceSet ?? 'cburnett') === p.id ? ' is-on' : ''}`} onClick={() => update({ pieceSet: p.id })} aria-pressed={(s.pieceSet ?? 'cburnett') === p.id}>
-                <span className={`piece-set-demo board-${s.boardTheme}`}>
-                  <img src={pieceUrl(p.id, 'wN')} alt="" />
-                  <img src={pieceUrl(p.id, 'bQ')} alt="" />
-                </span>
-                <span>{p.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <Toggle checked={s.coordinates} onChange={(v) => update({ coordinates: v })} label="Board coordinates" />
-        <Toggle checked={s.sound} onChange={(v) => update({ sound: v })} label="Sounds" />
+        <AppearanceSettings />
       </Section>
 
       <Section title="Coach & engine">
         <Toggle checked={s.coachLive} onChange={(v) => update({ coachLive: v })} label="Live coach by default" hint="Grade and explain each move during games against the coach." />
         <Toggle checked={s.coachTalk} onChange={(v) => update({ coachTalk: v })} label="Position talk" hint="Before each of your moves, the coach points out what matters in the position without naming a move." />
         <Toggle checked={s.showEval} onChange={(v) => update({ showEval: v })} label="Evaluation bar & numbers" hint="Show the engine’s score. Turn off to judge positions yourself." />
-        <Toggle checked={s.autoQueen} onChange={(v) => update({ autoQueen: v })} label="Always promote to a queen" />
         <div className="field mt16">
           <span className="field-label">Analysis depth</span>
           <Segmented

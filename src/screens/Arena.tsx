@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, Flag, Handshake, Play, RefreshCw, Undo2, Users } from 'lucide-react';
+import { Eye, Flag, Handshake, Pause, Play, RefreshCw, Undo2, Users } from 'lucide-react';
+import { PauseSheet } from '../components/PauseSheet';
 import { BOTS, getBot } from '../lib/bots';
 import { TIME_PRESETS, formatClock, remainingNow, type ClockState, type TimeControl } from '../lib/clock';
 import { chess960Fen, fenOf, fogFor, legalMoves, MODE_INFO, newGame, play, turnOf, variantBotMove, type VariantMode, type VMove, type VState } from '../lib/variants';
@@ -273,7 +274,18 @@ function ArenaBoard() {
     return () => clearInterval(id);
   }, [config.tc, ended, game.clock?.running, finish]);
 
-  const canMove = !ended && !shield && (vsBot ? turn === config.userColor : true);
+  const [paused, setPaused] = useState(false);
+  const pause = () => {
+    const ck = game.clock;
+    if (ck?.running && ck.since) patch({ clock: { ...ck, [ck.running]: ck[ck.running] - (Date.now() - ck.since), since: null } });
+    setPaused(true);
+  };
+  const resume = () => {
+    const ck = useArena.getState().game?.clock;
+    if (ck?.running && !ck.since) patch({ clock: { ...ck, since: Date.now() } });
+    setPaused(false);
+  };
+  const canMove = !ended && !shield && !paused && (vsBot ? turn === config.userColor : true);
   const takeBack = () => {
     const n = vsBot ? (turn === config.userColor ? 2 : 1) : 1;
     if (game.moves.length < n) return;
@@ -325,6 +337,7 @@ function ArenaBoard() {
           {strip(orientation)}
           <div className="controls">
             <div className="controls-group">
+              {!ended && <IconButton label="Pause" onClick={pause}><Pause /></IconButton>}
               <IconButton label="Take back" onClick={takeBack} disabled={ended || !game.moves.length}><Undo2 /></IconButton>
               {!vsBot && !ended && <IconButton label="Agree a draw" onClick={() => void finish('1/2-1/2', 'Draw agreed')}><Handshake /></IconButton>}
               <IconButton label={vsBot ? 'Resign' : `${turn === 'w' ? 'White' : 'Black'} resigns`} onClick={() => resign(vsBot ? config.userColor : turn)} disabled={ended}><Flag /></IconButton>
@@ -363,6 +376,7 @@ function ArenaBoard() {
           </div>
         </div>
       </div>
+      <PauseSheet open={paused} onClose={resume} note={config.tc ? 'The clocks are stopped until you resume.' : undefined} />
     </div>
   );
 }

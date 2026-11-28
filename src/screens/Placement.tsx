@@ -22,7 +22,8 @@ import { Board } from '../components/Board';
 import { Rookie, RookieSays } from '../components/Mascot';
 import { StartPicker } from '../components/StartPicker';
 import { Button } from '../components/ui';
-import { X } from 'lucide-react';
+import { Pause, X } from 'lucide-react';
+import { PauseSheet } from '../components/PauseSheet';
 
 function Foot({ children }: { children: ReactNode }) {
   return createPortal(
@@ -108,6 +109,7 @@ function PlayView({ color, onFinish }: { color: Color; onFinish: (r: UserMoveRec
   const [thinking, setThinking] = useState(false);
   const [say, setSay] = useState<{ text: string; mood: Mood }>({ text: color === 'w' ? 'You’re White — your move. I’m playing my best right now.' : 'You’re Black. I’ll start…', mood: 'happy' });
   const [botMoves, setBotMoves] = useState(0);
+  const [paused, setPaused] = useState(false);
   const recs = useRef<UserMoveRecord[]>([]);
   const userBefore = useRef(color === 'w' ? 25 : -25);
   const gift = useRef(0);
@@ -241,7 +243,11 @@ function PlayView({ color, onFinish }: { color: Color; onFinish: (r: UserMoveRec
       <div className="pg-meter" aria-label="Game progress">
         <span style={{ width: `${Math.min(100, (botMoves / MAX_BOT_MOVES) * 100)}%` }} />
       </div>
+      <PauseSheet open={paused} onClose={() => setPaused(false)} />
       <Foot>
+        <button className="pl-foot-skip pl-foot-pause" onClick={() => setPaused(true)} aria-label="Pause">
+          <Pause size={18} /> Pause
+        </button>
         <button className="pl-foot-skip" onClick={stop} disabled={userMoves < 10 || thinking}>
           {userMoves < 10 ? `End early after move 10` : 'End the game here'}
         </button>

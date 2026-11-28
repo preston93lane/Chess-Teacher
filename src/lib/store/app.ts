@@ -19,6 +19,8 @@ export interface Settings {
   sync?: { lichess?: string; chesscom?: string; auto: boolean; lastSyncAt?: number };
   coordinates: boolean;
   sound: boolean;
+  /** Dots on the squares a selected piece can move to. */
+  moveDots: boolean;
   coachLive: boolean;
   /** Coach comments on what matters before each of your moves. */
   coachTalk: boolean;
@@ -219,6 +221,7 @@ export const defaultSettings: Settings = {
   pieceSet: 'cburnett',
   coordinates: true,
   sound: true,
+  moveDots: true,
   coachLive: true,
   coachTalk: true,
   showEval: true,

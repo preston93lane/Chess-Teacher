@@ -576,3 +576,9 @@ button.list-item:hover { background: var(--surface-2); }
 @media (max-width: 899px) {
   .board-screen-page .side-col { min-height: 60dvh; }
 }
+.pause-settings { margin-top: 18px; }
+.appearance.is-compact .theme-swatches { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.appearance.is-compact .swatch span { font-size: 11px; }
+.appearance.is-compact .piece-sets { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.appearance.is-compact .swatch { padding: 5px; }
+.appearance.is-compact .swatch span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

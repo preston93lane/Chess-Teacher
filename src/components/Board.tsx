@@ -332,7 +332,7 @@ function BoardImpl({
       const dest = dests.get(sq);
       squares.push(
         <div key={sq} className={cls.join(' ')} data-sq={sqName(sq)}>
-          {dest !== undefined && showDests && <span className={dest ? 'dest dest-capture' : 'dest'} />}
+          {dest !== undefined && showDests && settings.moveDots !== false && <span className={dest ? 'dest dest-capture' : 'dest'} />}
           {settings.coordinates && x === 0 && <span className="coord coord-rank">{r + 1}</span>}
           {settings.coordinates && y === 7 && <span className="coord coord-file">{FILES[f]}</span>}
         </div>,

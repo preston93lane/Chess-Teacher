@@ -11,6 +11,7 @@ import {
   Repeat,
   ScanSearch,
   SlidersHorizontal,
+  Pause,
   Undo2,
   Eye,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { getOpening, openingBookMoves, pickWeighted } from '../lib/openings/book
 import { openingFor } from '../lib/openings/eco';
 import { useApp } from '../lib/store/app';
 import { saveGameBody } from '../lib/store/gamesDb';
+import { PauseSheet } from '../components/PauseSheet';
 import { navigate } from '../lib/router';
 import { soundForSan, playSound } from '../lib/sound';
 import { useArrowKeys } from '../lib/hooks';
@@ -135,6 +137,7 @@ function LiveGameView({ game }: { game: LiveGame }) {
   const thinkingFor = useRef<string | null>(null);
   const depth = settings.analysisDepth;
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [breakdown, setBreakdown] = useState<{ fenBefore: string; uci: string } | null>(null);
   const [deepInsight, setDeepInsight] = useState(false);
   const tc = config.timeControl ?? null;
@@ -244,10 +247,10 @@ function LiveGameView({ game }: { game: LiveGame }) {
   // ---- clocks ----
   // Start the user's clock when it is their turn (after both sides' first moves).
   useEffect(() => {
-    if (!tc || !clockLive || game.status !== 'playing' || !userTurn || reviewing || breakdown) return;
+    if (!tc || !clockLive || game.status !== 'playing' || !userTurn || reviewing || breakdown || paused) return;
     const ck = useSession.getState().game?.clock;
     if (ck && ck.running !== config.userColor) patchClock((c) => ({ ...c, running: config.userColor, since: Date.now() }));
-  }, [tc, clockLive, game.status, userTurn, reviewing, breakdown, config.userColor, patchClock, fen]);
+  }, [tc, clockLive, game.status, userTurn, reviewing, breakdown, paused, config.userColor, patchClock, fen]);
 
   // Tick, and detect a flag.
   useEffect(() => {
@@ -277,7 +280,7 @@ function LiveGameView({ game }: { game: LiveGame }) {
     if (!tc) return;
     const resume = () => {
       const g = useSession.getState().game;
-      if (g?.clock?.running && !g.clock.since && g.status === 'playing' && !breakdown) patchClock((c) => ({ ...c, since: Date.now() }));
+      if (g?.clock?.running && !g.clock.since && g.status === 'playing' && !breakdown && !paused) patchClock((c) => ({ ...c, since: Date.now() }));
     };
     const onVis = () => (document.hidden ? patchClock((c) => pauseClock(c)) : resume());
     resume();
@@ -286,11 +289,11 @@ function LiveGameView({ game }: { game: LiveGame }) {
       document.removeEventListener('visibilitychange', onVis);
       patchClock((c) => pauseClock(c));
     };
-  }, [tc, patchClock, breakdown]);
+  }, [tc, patchClock, breakdown, paused]);
 
   // ---- bot moves ----
   useEffect(() => {
-    if (game.status !== 'playing' || turn === config.userColor || reviewing) return;
+    if (game.status !== 'playing' || turn === config.userColor || reviewing || paused) return;
     if (gameOverInfo(fen)) return;
     if (thinkingFor.current === fen) return;
     thinkingFor.current = fen;
@@ -337,7 +340,7 @@ function LiveGameView({ game }: { game: LiveGame }) {
         setThinking(false);
         thinkingFor.current = null;
       });
-  }, [fen, turn, config.userColor, game.status, reviewing, opening, bot, style, config.startFen, game.sans, patch, tc, patchClock, config.presetSans.length, moves]);
+  }, [fen, turn, config.userColor, game.status, reviewing, paused, opening, bot, style, config.startFen, game.sans, patch, tc, patchClock, config.presetSans.length, moves]);
 
   // ---- blindfold training ----
   const [peeking, setPeeking] = useState(false);
@@ -561,9 +564,16 @@ function LiveGameView({ game }: { game: LiveGame }) {
         title={config.title ? `${config.title}` : `vs ${bot.name}`}
         backTo="/play"
         actions={
-          <IconButton label="Coaching options" onClick={() => setOptionsOpen(true)}>
-            <SlidersHorizontal size={20} />
-          </IconButton>
+          <>
+            {game.status === 'playing' && (
+              <IconButton label="Pause" onClick={() => setPaused(true)}>
+                <Pause size={20} />
+              </IconButton>
+            )}
+            <IconButton label="Coaching options" onClick={() => setOptionsOpen(true)}>
+              <SlidersHorizontal size={20} />
+            </IconButton>
+          </>
         }
         sub={
           game.status === 'ended'
@@ -764,6 +774,7 @@ function LiveGameView({ game }: { game: LiveGame }) {
         <p className="muted small mt12">Hints and “Break it down” stay available either way. These choices become your defaults for new games.</p>
       </Sheet>
 
+      <PauseSheet open={paused} onClose={() => setPaused(false)} note={tc ? 'Your clock is stopped until you resume.' : undefined} />
       {breakdown && (
         <MoveBreakdown
           fenBefore={breakdown.fenBefore}

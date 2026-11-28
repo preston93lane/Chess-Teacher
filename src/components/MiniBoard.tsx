@@ -1,11 +1,12 @@
 import { memo } from 'react';
 import type { Color } from '../lib/chess/core';
 import { usePieceUrl } from './Board';
-import { useApp } from '../lib/store/app';
+import { useApp, type BoardTheme } from '../lib/store/app';
 
 /** Static, non-interactive board for thumbnails and lists. */
-function MiniBoardImpl({ fen, orientation = 'w', className = '', highlight }: { fen: string; orientation?: Color; className?: string; highlight?: string[] }) {
-  const theme = useApp((s) => s.settings.boardTheme);
+function MiniBoardImpl({ fen, orientation = 'w', className = '', highlight, theme: themeOverride }: { fen: string; orientation?: Color; className?: string; highlight?: string[]; theme?: BoardTheme }) {
+  const current = useApp((s) => s.settings.boardTheme);
+  const theme = themeOverride ?? current;
   const pieceSrc = usePieceUrl();
   const rows = fen.split(' ')[0].split('/');
   const grid: (string | null)[][] = rows.map((row) => {

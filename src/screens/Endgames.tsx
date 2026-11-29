@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Crosshair, Eye, Footprints, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowRight, Check, Crosshair, Eye, Footprints, Heart, Lightbulb, RotateCcw, Timer, Undo2, Zap } from 'lucide-react';
 import { bestMove, techniqueHint, whyMove, type BestMove } from '../lib/endgameCoach';
 import { ENDGAME_DEMOS } from '../data/endgameDemos';
 import { RookieSays } from '../components/Mascot';
@@ -39,6 +39,7 @@ export function EndgamesHub() {
           <ArrowRight size={18} />
         </button>
       )}
+      <EndgameRushCard />
       <div className="eg-progress">
         <span className="eg-progress-num num">{passed}<span className="muted">/{ALL_DRILLS.length}</span></span>
         <span className="muted small">drills passed</span>
@@ -432,6 +433,34 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
             </button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function EndgameRushCard() {
+  const rush = useApp((s) => s.puzzles.rush);
+  return (
+    <div className="egr-card">
+      <div className="egr-card-head">
+        <Zap size={20} />
+        <span>
+          <b>Endgame Rush</b>
+          <small>Basic mates against the clock. Bonus for mating in par; stalemates and blunders cost a life.</small>
+        </span>
+      </div>
+      <div className="rush-grid">
+        {[
+          { mode: '3', label: '3 min', icon: Zap },
+          { mode: '5', label: '5 min', icon: Timer },
+          { mode: 'survival', label: 'Survival', icon: Heart },
+        ].map((r) => (
+          <button key={r.mode} className="rush-card" onClick={() => navigate(`/endgames/rush?mode=${r.mode}`)}>
+            <r.icon size={22} />
+            <span className="rush-label">{r.label}</span>
+            <span className="muted small num">Best: {rush[`eg-${r.mode}`] ?? 0}</span>
+          </button>
+        ))}
       </div>
     </div>
   );

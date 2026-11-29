@@ -46,6 +46,7 @@ import { TrapTrainer } from './screens/Traps';
 import { LearnScreen } from './screens/Learn';
 import { LearnStart } from './screens/LearnStart';
 import { EndgameWatch } from './screens/EndgameWatch';
+import { EndgameRush } from './screens/EndgameRush';
 import { PlacementScreen } from './screens/Placement';
 import { PathLessonScreen } from './screens/PathLesson';
 import { CoachCheck } from './screens/CoachCheck';
@@ -104,6 +105,7 @@ function route(path: string): ReactNode {
   if (p === '/insights') return <InsightsScreen />;
   if (p === '/report') return <WeeklyReport />;
   if (p === '/endgames') return <EndgamesHub />;
+  if (p === '/endgames/rush') return <EndgameRush key={path} />;
   if ((m = match('/endgames/:id/watch', p))) return <EndgameWatch key={p} id={m.id} />;
   if ((m = match('/endgames/:id', p))) return <DrillScreen key={p} id={m.id} />;
   if ((m = match('/openings/:id', p))) return <OpeningDetail id={m.id} />;

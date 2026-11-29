@@ -29,6 +29,8 @@ Outpost is a chess training app for intermediate and advanced players. It runs e
 
 **What matters here.** The coach describes a position's themes without ever naming the move to play: pieces under attack, loose pieces, pins against you or your opponent, pin and skewer lines, knight-fork squares, back-rank weakness, king safety, development, the centre and space, doubled or weak pawns, passed pawns, bad bishops, open files and outposts. *Look deeper* adds what the engine sees: the opponent's threat, the fact that a tactic exists (and which kind), and moments where only one move holds. Tap a theme to highlight its squares on the board.
 
+**Endgame Rush.** Like Puzzle Rush, but for the basic mates: queen, rook, two bishops, bishop and knight, and queen or rook against a pawn, played out against the engine and getting harder as you go (3 minutes, 5 minutes or survival). Each of the 248 positions has a par, the fewest moves to mate with perfect play, taken from the Lichess endgame tablebase. A mate is worth 100 points, plus 100 for mating in par, 50 for one move over and 25 for two. You have three lives; a stalemate, losing a piece, letting the pawn queen or taking far too long costs one. Rebuild the positions with `scripts/build-endgame-rush.ts`.
+
 **Puzzles.** 31,205 puzzles curated from the Lichess puzzle database (CC0), stored on the device:
 
 - Rated puzzles that adapt to your puzzle rating, and a daily puzzle.

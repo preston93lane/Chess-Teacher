@@ -104,16 +104,31 @@ function swapTurn(fen: string) {
   return p.join(' ');
 }
 
-function resolve(san: string, fens: string[]): { from: string; to: string; san: string } | null {
-  for (const f of fens) {
-    for (const fen of [f, swapTurn(f)]) {
-      try {
-        const c = new Chess(fen);
-        const m = c.move(san);
-        return { from: m.from, to: m.to, san: m.san };
-      } catch {
-        /* not legal here */
-      }
+function tryMove(fen: string, san: string) {
+  for (const f of [fen, swapTurn(fen)]) {
+    try {
+      const c = new Chess(f);
+      const m = c.move(san);
+      return { from: m.from, to: m.to, san: m.san, after: c.fen() };
+    } catch {
+      /* not legal here */
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolve a move named in the text. Moves written in sequence ("1.Bxh7+ Kxh7
+ * 2.Ng5+") are followed through: each is tried first in the position the
+ * previous one left, then in the given positions.
+ */
+function resolve(san: string, fens: string[], run: { fen: string | null }): { from: string; to: string; san: string } | null {
+  const cands = run.fen ? [run.fen, ...fens] : fens;
+  for (const f of cands) {
+    const r = tryMove(f, san);
+    if (r) {
+      run.fen = r.after;
+      return r;
     }
   }
   return null;
@@ -130,6 +145,7 @@ export function linkText(text: string, fens: string[] = [], opts: { maxArrows?: 
   const marks: Mark[] = [];
   const maxArrows = opts.maxArrows ?? 3;
   let last = 0;
+  const run: { fen: string | null } = { fen: null };
   MOVE_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = MOVE_RE.exec(text))) {
@@ -146,7 +162,7 @@ export function linkText(text: string, fens: string[] = [], opts: { maxArrows?: 
       toks.push({ kind: 'sq', t: shown, sq: body });
       if (!marks.some((x) => x.sq === body)) marks.push({ sq: body, color: 'focus' });
     } else {
-      const r = resolve(body + (m[4] ?? ''), fens) ?? resolve(body, fens);
+      const r = resolve(body + (m[4] ?? ''), fens, run) ?? resolve(body, fens, run);
       if (r) {
         toks.push({ kind: 'move', t: shown, from: r.from, to: r.to, san: r.san });
         if (arrows.length < maxArrows && !arrows.some((a) => a.from === r.from && a.to === r.to)) arrows.push({ from: r.from, to: r.to, color: 'g' });

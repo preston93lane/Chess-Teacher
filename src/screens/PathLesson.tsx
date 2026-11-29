@@ -13,7 +13,7 @@ import { buildPath, findNode, type PathNode } from '../lib/path/plan';
 import { diagramPosition, parseLineSteps, sameSan } from '../lib/path/run';
 import type { ChoiceStep, LineStep, Mood, MoveStep, PlayLineStep, PuzzleStep, SayStep, Step } from '../lib/path/types';
 import { annotateMove, authoredArrows, authoredMarks } from '../lib/lesson/annotate';
-import { splitBeats } from '../lib/lesson/narration';
+import { beatLimit, splitBeats } from '../lib/lesson/narration';
 import { useNarration, stopSpeech } from '../lib/lesson/speech';
 import { useLine } from '../lib/lesson/useLine';
 import { puzzleCoachLine } from '../lib/lesson/puzzleCoach';
@@ -323,7 +323,7 @@ function PuzzlesView({ step, node, onDone, onMistake, onPuzzle }: StepProps<Puzz
     return { start: s, after: c.fen(), move: m, an: annotateMove(s.fen, m), coach: puzzleCoachLine(p) };
   }, [p]);
 
-  const after = useMemo(() => (review ? splitBeats(review.coach || 'That’s the one.') : []), [review]);
+  const after = useMemo(() => (review ? splitBeats(review.coach || 'That’s the one.', beatLimit() - review.move.san.length - (review.an.tag?.length ?? 0) - 5) : []), [review]);
   let text = '';
   if (!list) text = 'Finding puzzles for you…';
   else if (!p) text = 'I couldn’t find puzzles for this one. Let’s keep going!';

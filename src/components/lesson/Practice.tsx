@@ -3,7 +3,7 @@ import { Lightbulb } from 'lucide-react';
 import { Chess, type Color, type Move } from '../../lib/chess/core';
 import { playSound } from '../../lib/sound';
 import { annotateMove, type Annotation } from '../../lib/lesson/annotate';
-import { splitBeats } from '../../lib/lesson/narration';
+import { beatLimit, splitBeats } from '../../lib/lesson/narration';
 import { useNarration } from '../../lib/lesson/speech';
 import { useLine } from '../../lib/lesson/useLine';
 import { refutation } from '../../lib/lesson/refute';
@@ -83,7 +83,10 @@ export function Practice({
   const [hint, setHint] = useState(0);
   const [explain, setExplain] = useState(-1);
   const key = useRef<{ before: string; after: string; move: Move; an: Annotation } | null>(null);
-  const beats = useMemo(() => splitBeats(explainText), [explainText]);
+  // Leave room in the bubble for the move and the tactic label shown before the text.
+  const k0 = key.current;
+  const extra = k0 ? k0.move.san.length + (k0.an.tag?.length ?? 0) + 5 : 0;
+  const beats = useMemo(() => splitBeats(explainText, beatLimit() - extra), [explainText, extra]);
   const wrongToken = useRef(0);
 
   const line = useLine(

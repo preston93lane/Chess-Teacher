@@ -175,7 +175,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [hydrated]);
 
-  const immersive = path.startsWith('/learn/lesson') || path.startsWith('/learn/start') || path.startsWith('/learn/placement') || /^\/endgames\/[^/]+\/watch/.test(path);
+  const immersive = path.startsWith('/learn/lesson') || path.startsWith('/learn/start') || path.startsWith('/learn/placement') || path.startsWith('/train/lesson') || /^\/endgames\/[^/]+\/watch/.test(path);
   return (
     <div className={`shell${immersive ? ' is-immersive' : ''}`}>
       <nav className="nav" aria-label="Main">

@@ -223,7 +223,7 @@ export const intermediate: Level = {
           concept: 'endgame',
           steps: [
             say('Lucena position: your pawn is on the 7th, your king in front, the enemy king cut off. To escape the checks, “build a bridge” — bring the rook to the 4th rank to block them.', { fen: '1K6/1P2k3/8/8/8/8/r7/3R4 w - - 0 1' }),
-            move('Build the bridge.', '1K6/1P2k3/8/8/8/8/r7/3R4 w - - 0 1', 'Rd4', 'Next comes Kc7, and when the checks run out the rook blocks on b4 or c4.', { noEngine: true, hint: 'The rook goes to the 4th rank.' }),
+            move('Build the bridge.', '1K6/1P2k3/8/8/8/8/r7/3R4 w - - 0 1', 'Rd4', 'Rd4 builds the bridge. The king walks out — Kc7, Kb6, Kc6, Kb5 — and when the checks run out, the rook blocks on b4 and the pawn queens.', { noEngine: true, hint: 'The rook goes to the 4th rank.' }),
             puzzles('Rook endings.', ['rookEndgame'], 4),
           ],
         },

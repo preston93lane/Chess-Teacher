@@ -4,6 +4,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import './styles/app.css';
 import './styles/screens.css';
 import './styles/learn.css';
+import './styles/stage.css';
 import { App } from './App';
 import { registerSW } from 'virtual:pwa-register';
 

@@ -1,23 +1,32 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Lightbulb, Star, X, Zap } from 'lucide-react';
-import { Chess, type Color, type PieceSymbol, type Square } from '../lib/chess/core';
+import { ChevronLeft, Lightbulb, Star, Zap } from 'lucide-react';
+import { Chess, type Color } from '../lib/chess/core';
 import { useApp } from '../lib/store/app';
+import { describeMove } from '../lib/coach/explain';
 import { navigate } from '../lib/router';
 import { playSound, soundForSan } from '../lib/sound';
 import { loadPuzzles, pickPuzzle, puzzleStart, type Puzzle } from '../lib/puzzles';
 import { getOpening, parseLine } from '../lib/openings/book';
 import { myKeys } from '../lib/repTrainer';
 import { buildPath, findNode, type PathNode } from '../lib/path/plan';
-import { arrowsOf, diagramPosition, marksOf, parseLineSteps, sameSan } from '../lib/path/run';
+import { diagramPosition, parseLineSteps, sameSan } from '../lib/path/run';
 import type { ChoiceStep, LineStep, Mood, MoveStep, PlayLineStep, PuzzleStep, SayStep, Step } from '../lib/path/types';
-import { Board, type Arrow } from '../components/Board';
-import { PuzzleSolver, solutionLine } from '../components/PuzzleSolver';
-import { Rookie, RookieSays } from '../components/Mascot';
-import { Button, Spinner } from '../components/ui';
+import { annotateMove, authoredArrows, authoredMarks } from '../lib/lesson/annotate';
+import { splitBeats } from '../lib/lesson/narration';
+import { useNarration, stopSpeech } from '../lib/lesson/speech';
+import { useLine } from '../lib/lesson/useLine';
+import { puzzleCoachLine } from '../lib/lesson/puzzleCoach';
+import { Board, type Arrow, type Mark } from '../components/Board';
+import { Practice } from '../components/lesson/Practice';
+import { PuzzleSolver } from '../components/PuzzleSolver';
+import { Rookie } from '../components/Mascot';
+import { Button } from '../components/ui';
+import { ActionBar, Say, Stage, StageButton, StageTop } from '../components/lesson/Stage';
 
 const PRAISE = ['Nice!', 'Exactly!', 'Great move!', 'You got it!', 'Brilliant!', 'Spot on!'];
 const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
+const sideName = (c: Color) => (c === 'w' ? 'White' : 'Black');
 
 interface StepProps<S extends Step> {
   step: S;
@@ -25,290 +34,191 @@ interface StepProps<S extends Step> {
   onDone: () => void;
   onMistake: () => void;
   onPuzzle?: (ok: boolean) => void;
-  crown: boolean;
 }
 
-type FootTone = 'info' | 'good' | 'bad';
-
-/** The feedback bar pinned to the bottom of the lesson (Duolingo style). */
-function Foot({ tone = 'info', title, text, action, onAction, extra }: { tone?: FootTone; title?: string; text?: ReactNode; action?: string; onAction?: () => void; extra?: ReactNode }) {
-  return createPortal(
-    <div className={`pl-foot is-${tone}`}>
-      <div className="pl-foot-inner">
-        {(title || text) && (
-          <div className="pl-foot-msg">
-            {title && (
-              <div className="pl-foot-title">
-                {tone === 'good' && <Check size={20} strokeWidth={3} />}
-                {tone === 'bad' && <X size={20} strokeWidth={3} />}
-                {title}
-              </div>
-            )}
-            {text && <div className="pl-foot-text">{text}</div>}
-          </div>
-        )}
-        <div className="pl-foot-actions">
-          {extra}
-          {action && (
-            <Button size="lg" className="pl-foot-btn" onClick={onAction} autoFocus>
-              {action}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+/** The top bar and crown are the same for every step of a lesson. */
+const LessonCtx = createContext<{ top: ReactNode; crown: boolean }>({ top: null, crown: false });
 
 function hasBoard(d: { fen?: string; pgn?: string; arrows?: string[]; marks?: string[] }) {
   return !!(d.fen || d.pgn || d.arrows?.length || d.marks?.length);
 }
 
-function StaticBoard({ step }: { step: SayStep | ChoiceStep }) {
-  const pos = useMemo(() => diagramPosition(step), [step]);
+function dedupeArrows(list: Arrow[]): Arrow[] {
+  const out: Arrow[] = [];
+  for (const a of list) if (!out.some((x) => x.from === a.from && x.to === a.to)) out.push(a);
+  return out;
+}
+function mergeMarks(...lists: Mark[][]): Mark[] {
+  const m = new Map<string, Mark>();
+  for (const l of lists) for (const x of l) m.set(x.sq, x);
+  return [...m.values()];
+}
+
+/* ---------- Talk: Rookie explains, beat by beat ---------- */
+
+function TalkView({ step, onDone }: StepProps<SayStep>) {
+  const { top, crown } = useContext(LessonCtx);
+  const beats = useMemo(() => splitBeats(step.text), [step.text]);
+  const [b, setB] = useState(0);
+  const pos = useMemo(() => (hasBoard(step) ? diagramPosition(step) : null), [step]);
+  const n = useNarration(`talk-${b}`, beats[b], pos ? [pos.fen] : []);
+  const next = () => (b + 1 < beats.length ? setB(b + 1) : onDone());
   return (
-    <div className="pl-board">
-      <Board fen={pos.fen} orientation={step.orientation ?? 'w'} movable={null} lastMove={pos.last} arrows={arrowsOf(step.arrows)} marks={marksOf(step.marks)} />
-    </div>
+    <Stage
+      top={top}
+      say={<Say toks={n.toks} said={n.said} mood={step.mood ?? 'happy'} beat={{ i: b, n: beats.length }} onTap={next} crown={crown} />}
+      board={
+        pos ? (
+          <Board
+            fen={pos.fen}
+            orientation={step.orientation ?? 'w'}
+            movable={null}
+            lastMove={pos.last}
+            arrows={dedupeArrows([...authoredArrows(step.arrows), ...n.arrows])}
+            marks={mergeMarks(authoredMarks(step.marks), n.marks)}
+          />
+        ) : undefined
+      }
+      actions={
+        <ActionBar>
+          {b > 0 && <StageButton kind="icon" label="Back" icon={<ChevronLeft size={22} />} onClick={() => setB(b - 1)} />}
+          <StageButton onClick={next}>Continue</StageButton>
+        </ActionBar>
+      }
+    />
   );
 }
 
-function SayView({ step, onDone, crown }: StepProps<SayStep>) {
-  return (
-    <>
-      <RookieSays mood={step.mood ?? 'happy'} crown={crown} fixed={hasBoard(step)}>
-        <p className="pl-text">{step.text}</p>
-      </RookieSays>
-      {hasBoard(step) && <StaticBoard step={step} />}
-      <Foot action="Continue" onAction={onDone} />
-    </>
-  );
+/* ---------- Walk: Rookie plays a line, explaining each move ---------- */
+
+/** What a move does, in plain words, for moves the lesson doesn't comment on. */
+function describe(fenBefore: string, san: string): string {
+  try {
+    const m = new Chess(fenBefore).move(san);
+    return describeMove(fenBefore, m)[0] ?? '';
+  } catch {
+    return '';
+  }
 }
 
-function LineView({ step, onDone, crown }: StepProps<LineStep>) {
-  const plies = useMemo(() => parseLineSteps(step), [step]);
-  const start = useMemo(() => diagramPosition(step).fen, [step]);
-  const [idx, setIdx] = useState(0);
-  const cur = idx > 0 ? plies[idx - 1] : null;
-  const fen = cur ? cur.fenAfter : start;
-  const end = idx >= plies.length;
-  const label = (i: number) => {
-    const p = plies[i];
-    const [, turn, , , , num] = p.fenBefore.split(' ');
-    return turn === 'w' ? `${num}.${p.san}` : `${num}…${p.san}`;
-  };
-  const next = () => {
-    if (end) return onDone();
-    soundForSan(plies[idx].san);
-    setIdx(idx + 1);
-  };
-  return (
-    <>
-      <RookieSays mood={cur?.comment ? 'think' : 'happy'} crown={crown} fixed>
-        {cur ? (
-          <p className="pl-text">
-            <b>{label(idx - 1)}</b> {cur.comment ?? ''}
-          </p>
-        ) : (
-          <p className="pl-text">{step.text}</p>
-        )}
-      </RookieSays>
-      <div className="pl-board">
-        <Board fen={fen} orientation={step.orientation ?? 'w'} movable={null} lastMove={cur ? [cur.from, cur.to] : null} arrows={arrowsOf(idx === 0 ? step.arrows : undefined)} />
-      </div>
-      <div className="pl-moves" aria-label="Moves">
-        {plies.map((p, i) => (
-          <button key={i} className={`pl-move${i === idx - 1 ? ' is-on' : ''}${i >= idx ? ' is-ahead' : ''}${p.comment ? ' has-note' : ''}`} onClick={() => setIdx(i + 1)}>
-            {label(i)}
-          </button>
-        ))}
-      </div>
-      <Foot
-        action={end ? 'Continue' : idx === 0 ? 'Play' : 'Next move'}
-        onAction={next}
-        extra={
-          idx > 0 && !end ? (
-            <Button variant="ghost" onClick={() => setIdx(plies.length)}>
-              Skip to end
-            </Button>
-          ) : undefined
-        }
-      />
-    </>
-  );
+interface WalkFrame {
+  fen: string;
+  last: [string, string] | null;
+  arrows: Arrow[];
+  marks: Mark[];
+  tag?: string;
+  text: string;
+  lead?: string;
+  ply: number;
+  fens: string[];
 }
 
-type Mv = { from: Square; to: Square; promotion?: PieceSymbol };
-
-/** Shared logic for “play the right move(s)”: a scripted line where you play one side. */
-function useScript(startFen: string, sans: string[], mySide: Color, opts: { accept?: (c: Chess, san: string, idx: number) => boolean; onWrong: () => void; onSolved: () => void }) {
-  const [fen, setFen] = useState(startFen);
-  const [idx, setIdx] = useState(0);
-  const [last, setLast] = useState<[string, string] | null>(null);
-  const [state, setState] = useState<'solving' | 'wrong' | 'solved'>('solving');
-  const [wrongs, setWrongs] = useState(0);
-  const busy = useRef(false);
-  const fenRef = useRef(startFen);
-  fenRef.current = fen;
-
-  const playReply = (from: string, i: number) => {
-    const c = new Chess(from);
-    const m = c.move(sans[i]);
-    soundForSan(m.san);
-    setFen(c.fen());
-    setLast([m.from, m.to]);
-    return c.fen();
+function WalkView({ step, onDone }: StepProps<LineStep>) {
+  const { top, crown } = useContext(LessonCtx);
+  const { frames, labels } = useMemo(() => {
+    const pos = diagramPosition(step);
+    const plies = parseLineSteps(step);
+    const fr: WalkFrame[] = [];
+    for (const t of splitBeats(step.text)) fr.push({ fen: pos.fen, last: pos.last, arrows: authoredArrows(step.arrows), marks: authoredMarks(step.marks), text: t, ply: -1, fens: [pos.fen] });
+    const lab = plies.map((p) => {
+      const [, turn, , , , num] = p.fenBefore.split(' ');
+      return turn === 'w' ? `${num}.${p.san}` : `${num}…${p.san}`;
+    });
+    plies.forEach((p, i) => {
+      const an = annotateMove(p.fenBefore, p.san);
+      const beats = p.comment ? splitBeats(p.comment) : [an.say ?? describe(p.fenBefore, p.san)];
+      beats.forEach((t) => fr.push({ fen: p.fenAfter, last: [p.from, p.to], arrows: an.arrows, marks: an.marks, tag: an.tag, text: t, lead: lab[i], ply: i, fens: [p.fenAfter, p.fenBefore] }));
+    });
+    return { frames: fr, labels: lab };
+  }, [step]);
+  const [f, setF] = useState(0);
+  const frame = frames[f];
+  const n = useNarration(`walk-${f}`, frame.text, frame.fens);
+  const go = (to: number) => {
+    const t = Math.max(0, Math.min(frames.length - 1, to));
+    if (frames[t].ply !== frame.ply && frames[t].ply >= 0 && t > f) soundForSan(labels[frames[t].ply].replace(/^\d+(\.|…)/, ''));
+    setF(t);
   };
-
-  // If the script starts with the other side's move, play it.
+  const end = f >= frames.length - 1;
+  const moves = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const turn = startFen.split(' ')[1] as Color;
-    if (turn !== mySide && sans.length) {
-      busy.current = true;
-      const t = setTimeout(() => {
-        playReply(startFen, 0);
-        setIdx(1);
-        busy.current = false;
-      }, 600);
-      return () => clearTimeout(t);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const onMove = (mv: Mv) => {
-    if (busy.current || state !== 'solving') return;
-    const before = fenRef.current;
-    const c = new Chess(before);
-    let m;
-    try {
-      m = c.move(mv);
-    } catch {
-      return;
-    }
-    soundForSan(m.san);
-    setFen(c.fen());
-    setLast([m.from, m.to]);
-    const expected = sans[idx];
-    const alt = opts.accept?.(c, m.san, idx) ?? false;
-    if (sameSan(m.san, expected) || alt) {
-      const nextIdx = idx + 1;
-      if (alt && !sameSan(m.san, expected)) {
-        setState('solved');
-        opts.onSolved();
-        return;
-      }
-      if (nextIdx >= sans.length) {
-        setIdx(nextIdx);
-        setState('solved');
-        opts.onSolved();
-        return;
-      }
-      busy.current = true;
-      setTimeout(() => {
-        playReply(c.fen(), nextIdx);
-        busy.current = false;
-        if (nextIdx + 1 >= sans.length) {
-          setIdx(nextIdx + 1);
-          setState('solved');
-          opts.onSolved();
-        } else setIdx(nextIdx + 1);
-      }, 520);
-    } else {
-      setWrongs((w) => w + 1);
-      setState('wrong');
-      opts.onWrong();
-      busy.current = true;
-      setTimeout(() => {
-        setFen(before);
-        setLast(null);
-        setState('solving');
-        busy.current = false;
-      }, 800);
-    }
-  };
-
-  const expectedMove = useMemo(() => {
-    if (idx >= sans.length) return null;
-    try {
-      const c = new Chess(fen);
-      const m = c.move(sans[idx]);
-      return { from: m.from, to: m.to, san: m.san };
-    } catch {
-      return null;
-    }
-  }, [fen, idx, sans]);
-
-  return { fen, last, state, wrongs, onMove, expectedMove, idx };
-}
-
-function MoveView({ step, onDone, onMistake, crown }: StepProps<MoveStep>) {
-  const start = useMemo(() => diagramPosition(step).fen, [step]);
-  const side = start.split(' ')[1] as Color;
-  const [hint, setHint] = useState(0);
-  const [solved, setSolved] = useState(false);
-  const s = useScript(start, step.sol, side, {
-    accept: (c, san, idx) =>
-      idx === 0 &&
-      (!!step.accept?.some((a) => sameSan(a, san)) || (step.goal === 'check' && c.inCheck()) || (step.goal === 'mate' && c.isCheckmate())),
-    onWrong: () => {
-      onMistake();
-      playSound('bad');
-    },
-    onSolved: () => {
-      setSolved(true);
-      playSound('good');
-    },
-  });
-  const showArrow = (s.wrongs >= 2 || hint >= 2) && s.expectedMove && !solved;
-  const arrows: Arrow[] = showArrow ? [{ from: s.expectedMove!.from, to: s.expectedMove!.to, color: 'y' }] : [];
-  const hintSq = hint >= 1 && s.expectedMove && !solved ? [s.expectedMove.from] : undefined;
-  const mood: Mood = solved ? 'cheer' : s.state === 'wrong' ? 'oops' : 'think';
-  const bubble = solved ? step.text : s.state === 'wrong' || s.wrongs > 0 ? (s.wrongs >= 2 ? `Not quite. Play ${s.expectedMove?.san ?? 'the arrow'}.` : `Not quite — try again.${step.hint ? ` ${step.hint}` : ''}`) : step.text;
+    // Scroll only the strip (scrollIntoView would also shift the fixed stage).
+    const strip = moves.current;
+    const on = strip?.querySelector<HTMLElement>('.is-on');
+    if (strip && on) strip.scrollTo({ left: on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
+  }, [frame.ply]);
   return (
-    <>
-      <RookieSays mood={mood} crown={crown} fixed>
-        <p className="pl-text">{bubble}</p>
-        {!solved && <p className="pl-sub">{side === 'w' ? 'White' : 'Black'} to move</p>}
-      </RookieSays>
-      <div className={`pl-board${s.state === 'wrong' ? ' is-wrong' : ''}${solved ? ' is-right' : ''}`}>
+    <Stage
+      top={top}
+      say={<Say toks={n.toks} said={n.said} mood={frame.tag ? 'wow' : frame.ply < 0 ? 'happy' : 'think'} lead={frame.lead} tag={frame.tag} onTap={() => (end ? onDone() : go(f + 1))} crown={crown} />}
+      board={
         <Board
-          fen={s.fen}
-          orientation={step.orientation ?? side}
-          movable={solved || s.state !== 'solving' ? null : side}
-          onMove={s.onMove}
-          lastMove={s.last}
-          arrows={[...arrowsOf(s.idx === 0 && !s.wrongs ? step.arrows : undefined), ...arrows]}
-          marks={marksOf(step.marks)}
-          hintSquares={hintSq}
+          fen={frame.fen}
+          orientation={step.orientation ?? 'w'}
+          movable={null}
+          lastMove={frame.last}
+          arrows={dedupeArrows([...frame.arrows, ...n.arrows])}
+          marks={mergeMarks(frame.marks, n.marks)}
         />
-      </div>
-      {solved ? (
-        <Foot tone="good" title={praise()} text={step.explain} action="Continue" onAction={onDone} />
-      ) : (
-        <Foot
-          extra={
-            <Button
-              variant="secondary"
-              icon={<Lightbulb size={16} />}
-              onClick={() => {
-                if (hint === 0) onMistake();
-                setHint(Math.min(2, hint + 1));
-              }}
+      }
+      tray={
+        <div className="tray-moves" ref={moves} aria-label="Moves">
+          {labels.map((l, i) => (
+            <button
+              key={i}
+              className={`tray-move${i === frame.ply ? ' is-on' : ''}${i > frame.ply ? ' is-ahead' : ''}`}
+              onClick={() => go(frames.findIndex((x) => x.ply === i))}
             >
-              {hint === 0 ? 'Hint' : hint === 1 ? 'Show me' : 'Shown'}
-            </Button>
-          }
-        />
-      )}
-    </>
+              {l}
+            </button>
+          ))}
+        </div>
+      }
+      actions={
+        <ActionBar>
+          <StageButton kind="icon" label="Back" icon={<ChevronLeft size={22} />} onClick={() => go(f - 1)} disabled={f === 0} />
+          <StageButton onClick={() => (end ? onDone() : go(f + 1))}>{end ? 'Continue' : frame.ply < 0 && frames[f + 1]?.ply === 0 ? 'Play the first move' : 'Next'}</StageButton>
+        </ActionBar>
+      }
+    />
   );
 }
 
-function ChoiceView({ step, onDone, onMistake, crown }: StepProps<ChoiceStep>) {
+/* ---------- Your turn: find the move(s), then hear why ---------- */
+
+function TaskView({ step, onDone, onMistake }: StepProps<MoveStep>) {
+  const { top, crown } = useContext(LessonCtx);
+  const start = useMemo(() => diagramPosition(step).fen, [step]);
+  return (
+    <Practice
+      top={top}
+      crown={crown}
+      start={start}
+      sol={step.sol}
+      orientation={step.orientation}
+      prompt={step.text}
+      hint={step.hint}
+      explain={step.explain}
+      arrows={authoredArrows(step.arrows)}
+      marks={authoredMarks(step.marks)}
+      accept={(c, m, idx) => idx === 0 && (!!step.accept?.some((a) => sameSan(a, m.san)) || (step.goal === 'check' && c.inCheck()) || (step.goal === 'mate' && c.isCheckmate()))}
+      onMistake={onMistake}
+      onDone={onDone}
+    />
+  );
+}
+
+/* ---------- Multiple choice ---------- */
+
+function ChoiceView({ step, onDone, onMistake }: StepProps<ChoiceStep>) {
+  const { top, crown } = useContext(LessonCtx);
   const [picked, setPicked] = useState<number | null>(null);
+  const [b, setB] = useState(0);
+  const beats = useMemo(() => splitBeats(step.explain), [step.explain]);
+  const pos = useMemo(() => (hasBoard(step) ? diagramPosition(step) : null), [step]);
   const ok = picked === step.answer;
+  const text = picked === null ? step.text : beats[b];
+  const n = useNarration(`choice-${picked}-${b}`, text, pos ? [pos.fen] : []);
   const pick = (i: number) => {
     if (picked !== null) return;
     setPicked(i);
@@ -318,42 +228,64 @@ function ChoiceView({ step, onDone, onMistake, crown }: StepProps<ChoiceStep>) {
       onMistake();
     }
   };
+  const next = () => (b + 1 < beats.length ? setB(b + 1) : onDone());
   return (
-    <>
-      <RookieSays mood={picked === null ? 'think' : ok ? 'cheer' : 'oops'} crown={crown} fixed={hasBoard(step)}>
-        <p className="pl-text">{step.text}</p>
-      </RookieSays>
-      {hasBoard(step) && <StaticBoard step={step} />}
-      <div className="pl-options" role="list">
-        {step.options.map((o, i) => (
-          <button
-            key={i}
-            role="listitem"
-            className={`pl-option${picked !== null && i === step.answer ? ' is-right' : ''}${picked === i && !ok ? ' is-wrong' : ''}`}
-            onClick={() => pick(i)}
-            disabled={picked !== null}
-          >
-            <span className="pl-option-key">{String.fromCharCode(65 + i)}</span>
-            {o}
-          </button>
-        ))}
-      </div>
-      {picked !== null ? (
-        <Foot tone={ok ? 'good' : 'bad'} title={ok ? praise() : 'Not quite'} text={step.explain} action="Continue" onAction={onDone} />
-      ) : (
-        <Foot text="Pick an answer." />
-      )}
-    </>
+    <Stage
+      top={top}
+      say={<Say toks={n.toks} said={n.said} mood={picked === null ? 'think' : ok ? 'cheer' : 'oops'} crown={crown} beat={picked !== null ? { i: b, n: beats.length } : undefined} onTap={picked !== null ? next : undefined} />}
+      board={
+        pos ? (
+          <Board
+            fen={pos.fen}
+            orientation={step.orientation ?? 'w'}
+            movable={null}
+            lastMove={pos.last}
+            arrows={dedupeArrows([...authoredArrows(step.arrows), ...n.arrows])}
+            marks={mergeMarks(authoredMarks(step.marks), n.marks)}
+          />
+        ) : undefined
+      }
+      tray={
+        <div className="tray-options" role="list">
+          {step.options.map((o, i) => (
+            <button
+              key={i}
+              role="listitem"
+              className={`tray-option${picked !== null && i === step.answer ? ' is-right' : ''}${picked === i && !ok ? ' is-wrong' : ''}`}
+              onClick={() => pick(i)}
+              disabled={picked !== null}
+            >
+              <kbd>{String.fromCharCode(65 + i)}</kbd>
+              {o}
+            </button>
+          ))}
+        </div>
+      }
+      actions={
+        picked === null ? (
+          <ActionBar note="Pick an answer" />
+        ) : (
+          <ActionBar tone={ok ? 'good' : 'bad'} title={ok ? praise() : 'Not quite'}>
+            <StageButton onClick={next}>{b + 1 < beats.length ? 'Next' : 'Continue'}</StageButton>
+          </ActionBar>
+        )
+      }
+    />
   );
 }
 
-function PuzzlesView({ step, node, onDone, onMistake, onPuzzle, crown }: StepProps<PuzzleStep>) {
+/* ---------- Puzzles from real games ---------- */
+
+function PuzzlesView({ step, node, onDone, onMistake, onPuzzle }: StepProps<PuzzleStep>) {
+  const { top, crown } = useContext(LessonCtx);
   const stats = useApp((s) => s.puzzles);
   const record = useApp((s) => s.recordPuzzle);
   const [list, setList] = useState<Puzzle[] | null>(null);
   const [k, setK] = useState(0);
   const [result, setResult] = useState<boolean | null>(null);
-  const [score, setScore] = useState(0);
+  const [results, setResults] = useState<boolean[]>([]);
+  const [hint, setHint] = useState(false);
+  const [pb, setPb] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -362,7 +294,6 @@ function PuzzlesView({ step, node, onDone, onMistake, onPuzzle, crown }: StepPro
       const [lo, hi] = [step.min ?? node.level.band[0], step.max ?? node.level.band[1]];
       const base = (p: Puzzle) =>
         (!step.themes.length || step.themes.some((t) => p.themes.includes(t))) && (step.need ?? []).every((t) => p.themes.includes(t)) && (!step.opening || p.opening === step.opening);
-      // Prefer the learner's side when there are enough of those puzzles.
       const sided = (p: Puzzle) => base(p) && p.side === step.side;
       const filter = step.side && all.filter(sided).length >= step.count * 3 ? sided : base;
       const target = stats.attempts >= 15 ? Math.min(hi, Math.max(lo, stats.rating)) : Math.round(lo + (hi - lo) * 0.35);
@@ -382,105 +313,189 @@ function PuzzlesView({ step, node, onDone, onMistake, onPuzzle, crown }: StepPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  if (!list) return <Spinner label="Finding puzzles…" />;
-  if (!list.length) {
+  const p = list?.[k];
+  const review = useMemo(() => {
+    if (!p) return null;
+    const s = puzzleStart(p);
+    const c = new Chess(s.fen);
+    const u = p.moves[1];
+    const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined });
+    return { start: s, after: c.fen(), move: m, an: annotateMove(s.fen, m), coach: puzzleCoachLine(p) };
+  }, [p]);
+
+  const after = useMemo(() => (review ? splitBeats(review.coach || 'That’s the one.') : []), [review]);
+  let text = '';
+  if (!list) text = 'Finding puzzles for you…';
+  else if (!p) text = 'I couldn’t find puzzles for this one. Let’s keep going!';
+  else if (result === null) text = k === 0 ? step.text : 'Find the best move.';
+  else text = after[pb] ?? '';
+  const n = useNarration(`pz-${k}-${result}-${pb}`, text, review ? [review.start.fen, review.after] : []);
+
+  if (!list || !p || !review) {
     return (
-      <>
-        <RookieSays mood="oops" crown={crown}>
-          <p className="pl-text">I couldn’t find puzzles for this one. Let’s keep going!</p>
-        </RookieSays>
-        <Foot action="Continue" onAction={onDone} />
-      </>
+      <Stage
+        top={top}
+        say={<Say toks={n.toks} said={n.said} mood={list ? 'oops' : 'think'} crown={crown} />}
+        actions={<ActionBar>{list && <StageButton onClick={onDone}>Continue</StageButton>}</ActionBar>}
+      />
     );
   }
-  const p = list[k];
-  const side = puzzleStart(p).side;
   const next = () => {
+    if (pb + 1 < after.length) return setPb(pb + 1);
     if (k + 1 >= list.length) onDone();
     else {
       setK(k + 1);
       setResult(null);
+      setHint(false);
+      setPb(0);
     }
   };
   return (
-    <>
-      <RookieSays mood={result === null ? 'think' : result ? 'cheer' : 'oops'} crown={crown} fixed>
-        <p className="pl-text">{k === 0 && result === null ? step.text : result === null ? `${side === 'w' ? 'White' : 'Black'} to move. Find the best move.` : result ? praise() : 'That wasn’t it — watch the solution.'}</p>
-        <p className="pl-sub">
-          Puzzle {k + 1} of {list.length} · rated {p.rating}
-          {p.family ? ` · ${p.family}` : ''}
-          {node.lesson.kind === 'review' ? ` · ${score} solved` : ''}
-        </p>
-      </RookieSays>
-      <div className={`pl-board${result === false ? ' is-wrong' : ''}${result ? ' is-right' : ''}`}>
-        <PuzzleSolver
-          key={p.id}
-          puzzle={p}
-          showSolution={result === false}
-          onResult={(r) => {
-            setResult(r.ok);
-            if (r.ok) setScore((x) => x + 1);
-            else onMistake();
-            onPuzzle?.(r.ok);
-            record({ id: p.id, puzzleRating: p.rating, ok: r.ok, rated: false, themes: p.themes });
-          }}
+    <Stage
+      top={top}
+      boardClass={result === false ? 'is-wrong' : result ? 'is-right' : ''}
+      say={
+        <Say
+          toks={n.toks}
+          said={n.said}
+          mood={result === null ? 'think' : result ? 'cheer' : 'oops'}
+          crown={crown}
+          lead={result !== null ? review.move.san : undefined}
+          tag={result !== null ? review.an.tag : undefined}
+          beat={result !== null ? { i: pb, n: after.length } : undefined}
+          onTap={result !== null ? next : undefined}
         />
-      </div>
-      <div className="pl-dots" aria-hidden>
-        {list.map((x, i) => (
-          <span key={x.id} className={`pl-dot${i < k || (i === k && result !== null) ? ' is-done' : ''}${i === k ? ' is-on' : ''}`} />
-        ))}
-      </div>
-      {result === null ? (
-        <Foot text={`${side === 'w' ? 'White' : 'Black'} to move`} />
-      ) : (
-        <Foot tone={result ? 'good' : 'bad'} title={result ? praise() : 'Solution'} text={result ? undefined : solutionLine(p)} action={k + 1 >= list.length ? 'Continue' : 'Next puzzle'} onAction={next} />
-      )}
-    </>
+      }
+      board={
+        result === true ? (
+          <Board fen={review.after} orientation={review.start.side} movable={null} lastMove={[review.move.from, review.move.to]} arrows={dedupeArrows([...review.an.arrows, ...n.arrows])} marks={mergeMarks(review.an.marks, n.marks)} />
+        ) : (
+          <>
+            <PuzzleSolver
+              key={p.id}
+              puzzle={p}
+              hint={hint}
+              showSolution={result === false}
+              onResult={(r) => {
+                setResult(r.ok);
+                setResults((x) => [...x, r.ok]);
+                if (!r.ok) onMistake();
+                onPuzzle?.(r.ok);
+                record({ id: p.id, puzzleRating: p.rating, ok: r.ok, rated: false, themes: p.themes });
+              }}
+            />
+          </>
+        )
+      }
+      tray={
+        <div className="tray-dots" aria-label={`Puzzle ${k + 1} of ${list.length}`}>
+          {list.map((x, i) => (
+            <i key={x.id} className={`${i < results.length ? (results[i] ? 'is-done' : 'is-miss') : ''}${i === k ? ' is-on' : ''}`} />
+          ))}
+          <span>Rated {p.rating}</span>
+        </div>
+      }
+      actions={
+        result === null ? (
+          <ActionBar turn={review.start.side} note={`${sideName(review.start.side)} to move, from a real game`}>
+            <StageButton
+              kind="quiet"
+              icon={<Lightbulb size={18} />}
+              disabled={hint}
+              onClick={() => {
+                setHint(true);
+                onMistake();
+              }}
+            >
+              Hint
+            </StageButton>
+          </ActionBar>
+        ) : (
+          <ActionBar tone={result ? 'good' : 'bad'} title={result ? praise() : 'Not this time'}>
+            <StageButton onClick={next}>{pb + 1 < after.length ? 'Next' : k + 1 >= list.length ? 'Continue' : 'Next puzzle'}</StageButton>
+          </ActionBar>
+        )
+      }
+    />
   );
 }
 
-function PlayLineView({ step, onDone, onMistake, crown }: StepProps<PlayLineStep>) {
+/* ---------- Play a repertoire line from memory ---------- */
+
+function PlayLineView({ step, onDone, onMistake }: StepProps<PlayLineStep>) {
+  const { top, crown } = useContext(LessonCtx);
   const parsed = useMemo(() => {
     const o = getOpening(step.opening);
     return o ? parseLine(o, step.line) : null;
   }, [step]);
   const sans = useMemo(() => (parsed ? parsed.sans.slice(0, step.plies ?? parsed.sans.length) : []), [parsed, step.plies]);
   const [solved, setSolved] = useState(false);
-  const s = useScript(parsed?.fens[0] ?? '', sans, step.side, {
-    onWrong: () => {
-      onMistake();
-      playSound('bad');
+  const [say, setSay] = useState<{ text: string; lead?: string; mood: Mood; arrows: Arrow[] } | null>(null);
+  const [show, setShow] = useState(false);
+  const line = useLine(
+    parsed?.fens[0] ?? '',
+    sans,
+    step.side,
+    {
+      onRight: (m, before, _a, idx) => {
+        setShow(false);
+        const c = parsed?.comments[idx];
+        setSay({ text: c ?? praise(), lead: m.san, mood: 'cheer', arrows: annotateMove(before, m, { quiet: true }).arrows });
+      },
+      onReply: (m, before, _a, idx) => {
+        const c = parsed?.comments[idx];
+        setSay({ text: c ?? 'Your move.', lead: `…${m.san}`.replace(/^…(?=\d)/, ''), mood: 'think', arrows: annotateMove(before, m, { quiet: true }).arrows });
+      },
+      onWrong: (m) => {
+        onMistake();
+        playSound('bad');
+        setShow(true);
+        setSay({ text: 'Not this one — your repertoire plays the move on the arrow.', lead: m.san, mood: 'oops', arrows: [] });
+      },
+      onSolved: () => {
+        setSolved(true);
+        playSound('good');
+      },
     },
-    onSolved: () => {
-      setSolved(true);
-      playSound('good');
-    },
-  });
-  if (!parsed) return <Foot text="This line is missing." action="Continue" onAction={onDone} />;
-  const lastComment = s.idx > 0 ? parsed.comments[s.idx - 1] : undefined;
+    { replyDelay: 650, wrongDelay: 1100 },
+  );
+  const text = solved ? 'Perfect — that’s the whole line. It’s now in your repertoire trainer.' : say?.text ?? step.text;
+  const n = useNarration(`pl-${line.idx}-${line.wrongs}-${solved}`, text, [line.fen]);
+  if (!parsed) {
+    return <Stage top={top} say={<Say toks={[{ kind: 'text', t: 'This line is missing.' }]} mood="oops" />} actions={<ActionBar><StageButton onClick={onDone}>Continue</StageButton></ActionBar>} />;
+  }
+  const hintArrow = show && line.expected && line.state === 'solving' ? [{ from: line.expected.from, to: line.expected.to, color: 'y' as const }] : [];
   return (
-    <>
-      <RookieSays mood={solved ? 'cheer' : s.state === 'wrong' ? 'oops' : 'think'} crown={crown} fixed>
-        <p className="pl-text">
-          {solved ? 'Perfect — that’s the whole line.' : s.state === 'wrong' || s.wrongs > 0 ? `Not this one. Your move here is ${s.expectedMove?.san ?? '—'}.` : lastComment ?? step.text}
-        </p>
-        <p className="pl-sub">
-          Move {Math.min(sans.length, s.idx + 1)} of {sans.length}
-        </p>
-      </RookieSays>
-      <div className={`pl-board${s.state === 'wrong' ? ' is-wrong' : ''}${solved ? ' is-right' : ''}`}>
-        <Board
-          fen={s.fen}
-          orientation={step.side}
-          movable={solved || s.state !== 'solving' ? null : step.side}
-          onMove={s.onMove}
-          lastMove={s.last}
-          arrows={s.wrongs > 0 && s.expectedMove && !solved && s.state === 'solving' ? [{ from: s.expectedMove.from, to: s.expectedMove.to, color: 'y' }] : []}
-        />
-      </div>
-      {solved ? <Foot tone="good" title="Line learned" text="It’s now in your repertoire trainer, scheduled for review." action="Continue" onAction={onDone} /> : <Foot text={`You play ${step.side === 'w' ? 'White' : 'Black'}`} />}
-    </>
+    <Stage
+      top={top}
+      boardClass={line.state === 'wrong' ? 'is-wrong' : solved ? 'is-right' : ''}
+      say={<Say toks={n.toks} said={n.said} mood={solved ? 'cheer' : say?.mood ?? 'think'} lead={solved ? undefined : say?.lead} crown={crown} />}
+      board={
+        <>
+          <Board fen={line.fen} orientation={step.side} movable={line.state === 'solving' ? step.side : null} onMove={line.onMove} lastMove={line.last} arrows={dedupeArrows([...(say?.arrows ?? []), ...hintArrow, ...n.arrows])} marks={n.marks} />
+        </>
+      }
+      tray={
+        <div className="tray-dots" aria-label={`Move ${Math.min(sans.length, line.idx + 1)} of ${sans.length}`}>
+          {sans.map((_, i) => (
+            <i key={i} className={`${i < line.idx ? 'is-done' : ''}${i === line.idx ? ' is-on' : ''}`} />
+          ))}
+        </div>
+      }
+      actions={
+        solved ? (
+          <ActionBar tone="good" title="Line learned">
+            <StageButton onClick={onDone}>Continue</StageButton>
+          </ActionBar>
+        ) : (
+          <ActionBar turn={step.side} note={`${sideName(step.side)}, move ${Math.min(sans.length, line.idx + 1)} of ${sans.length}`}>
+            <StageButton kind="quiet" icon={<Lightbulb size={18} />} disabled={show || line.state !== 'solving'} onClick={() => { setShow(true); onMistake(); }}>
+              Show me
+            </StageButton>
+          </ActionBar>
+        )
+      }
+    />
   );
 }
 
@@ -488,11 +503,11 @@ function StepView(props: StepProps<Step>) {
   const { step } = props;
   switch (step.kind) {
     case 'say':
-      return <SayView {...(props as StepProps<SayStep>)} />;
+      return <TalkView {...(props as StepProps<SayStep>)} />;
     case 'line':
-      return <LineView {...(props as StepProps<LineStep>)} />;
+      return <WalkView {...(props as StepProps<LineStep>)} />;
     case 'move':
-      return <MoveView {...(props as StepProps<MoveStep>)} />;
+      return <TaskView {...(props as StepProps<MoveStep>)} />;
     case 'choice':
       return <ChoiceView {...(props as StepProps<ChoiceStep>)} />;
     case 'puzzles':
@@ -512,12 +527,11 @@ export function PathLessonScreen({ id }: { id: string }) {
   const node = findNode(units, id);
   if (!node) {
     return (
-      <div className="pl">
-        <RookieSays mood="oops">
-          <p className="pl-text">I can’t find that lesson.</p>
-        </RookieSays>
-        <Foot action="Back to the path" onAction={() => navigate('/learn')} />
-      </div>
+      <Stage
+        top={<StageTop progress={0} onClose={() => navigate('/learn')} />}
+        say={<Say toks={[{ kind: 'text', t: 'I can’t find that lesson.' }]} mood="oops" />}
+        actions={<ActionBar><StageButton onClick={() => navigate('/learn')}>Back to the path</StageButton></ActionBar>}
+      />
     );
   }
   return <LessonPlayer key={id} node={node} />;
@@ -536,6 +550,7 @@ function LessonPlayer({ node }: { node: PathNode }) {
   const [quit, setQuit] = useState(false);
   const started = useRef(Date.now());
   const isTest = node.lesson.kind === 'review';
+  useEffect(() => () => stopSpeech(), []);
 
   const finish = () => {
     const passed = !isTest || puzzleTally.total === 0 || puzzleTally.ok / puzzleTally.total >= 0.75;
@@ -563,30 +578,30 @@ function LessonPlayer({ node }: { node: PathNode }) {
 
   if (result) return <ResultView node={node} result={result} mistakes={mistakes} seconds={Math.round((Date.now() - started.current) / 1000)} tally={puzzleTally} crown={crown} />;
 
-  return (
-    <div className="pl">
-      <div className="pl-top">
-        <button className="pl-close" aria-label="Quit lesson" onClick={() => setQuit(true)}>
-          <X size={24} />
-        </button>
-        <div className="pl-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${Math.max(4, progress * 100)}%` }} />
-        </div>
-        <span className={`pl-streak${mistakes === 0 ? ' is-perfect' : ''}`} title={mistakes === 0 ? 'Perfect so far' : `${mistakes} slip${mistakes === 1 ? '' : 's'}`}>
+  const top = (
+    <StageTop
+      progress={progress}
+      onClose={() => setQuit(true)}
+      right={
+        <span className={`stage-streak${mistakes === 0 ? ' is-perfect' : ''}`} title={mistakes === 0 ? 'Perfect so far' : `${mistakes} slip${mistakes === 1 ? '' : 's'}`}>
           <Zap size={16} fill="currentColor" />
-          {mistakes === 0 ? 'Perfect' : mistakes}
+          {mistakes === 0 ? '' : mistakes}
         </span>
-      </div>
-      <div className="pl-body">
-        <StepView
-          key={i}
-          step={steps[i]}
-          node={node}
-          crown={crown}
-          onDone={done}
-          onMistake={() => setMistakes((m) => m + 1)}
-          onPuzzle={(ok) => setPuzzleTally((t) => ({ ok: t.ok + (ok ? 1 : 0), total: t.total + 1 }))}
-        />
+      }
+    />
+  );
+
+  return (
+    <LessonCtx.Provider value={{ top, crown }}>
+      <div data-step={i} data-kind={steps[i].kind} style={{ display: 'contents' }}>
+      <StepView
+        key={i}
+        step={steps[i]}
+        node={node}
+        onDone={done}
+        onMistake={() => setMistakes((m) => m + 1)}
+        onPuzzle={(ok) => setPuzzleTally((t) => ({ ok: t.ok + (ok ? 1 : 0), total: t.total + 1 }))}
+      />
       </div>
       {quit &&
         createPortal(
@@ -605,63 +620,77 @@ function LessonPlayer({ node }: { node: PathNode }) {
           </div>,
           document.body,
         )}
-    </div>
+    </LessonCtx.Provider>
   );
 }
 
 function ResultView({ node, result, mistakes, seconds, tally, crown }: { node: PathNode; result: { stars: number; xp: number; passed: boolean }; mistakes: number; seconds: number; tally: { ok: number; total: number }; crown: boolean }) {
   const isTest = node.lesson.kind === 'review';
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const top = <StageTop progress={1} onClose={() => navigate('/learn')} />;
   if (!result.passed) {
     return (
-      <div className="pl pl-result">
-        <Rookie mood="oops" size={120} crown={crown} />
-        <h1>So close!</h1>
-        <p className="pl-result-sub">
-          {tally.ok} of {tally.total} solved — you need {Math.ceil(tally.total * 0.75)} to pass the unit test. Review the unit’s lessons and try again.
-        </p>
-        <Foot action="Back to the path" onAction={() => navigate('/learn')} extra={<Button variant="secondary" onClick={() => navigate(`/learn/lesson/${node.lesson.id}?r=${Date.now()}`, true)}>Try again</Button>} />
-      </div>
+      <Stage
+        top={top}
+        say={
+          <div className="stage-result">
+            <Rookie mood="oops" size={120} crown={crown} />
+            <h1>So close!</h1>
+            <p>
+              {tally.ok} of {tally.total} solved — you need {Math.ceil(tally.total * 0.75)} to pass the unit test. Review the unit’s lessons and try again.
+            </p>
+          </div>
+        }
+        actions={
+          <ActionBar>
+            <StageButton kind="quiet" onClick={() => navigate(`/learn/lesson/${node.lesson.id}?r=${Date.now()}`, true)}>
+              Try again
+            </StageButton>
+            <StageButton onClick={() => navigate('/learn')}>Back to the path</StageButton>
+          </ActionBar>
+        }
+      />
     );
   }
   return (
-    <div className="pl pl-result">
-      <Rookie mood="cheer" size={120} crown={crown} className="rookie-celebrate" />
-      <h1>{isTest ? 'Unit complete!' : node.lesson.kind === 'repertoire' ? 'Line learned!' : 'Lesson complete!'}</h1>
-      <div className="pl-stars" aria-label={`${result.stars} of 3 stars`}>
-        {[1, 2, 3].map((s) => (
-          <Star key={s} size={40} className={s <= result.stars ? 'is-on' : ''} fill={s <= result.stars ? 'currentColor' : 'none'} style={{ animationDelay: `${s * 0.15}s` }} />
-        ))}
-      </div>
-      <div className="pl-tiles">
-        <div className="pl-tile is-xp">
-          <span>Total XP</span>
-          <b>+{result.xp}</b>
+    <Stage
+      top={top}
+      say={
+        <div className="stage-result">
+          <Rookie mood="cheer" size={120} crown={crown} className="rookie-celebrate" />
+          <h1>{isTest ? 'Unit complete!' : node.lesson.kind === 'repertoire' ? 'Line learned!' : 'Lesson complete!'}</h1>
+          <div className="pl-stars" aria-label={`${result.stars} of 3 stars`}>
+            {[1, 2, 3].map((s) => (
+              <Star key={s} size={40} className={s <= result.stars ? 'is-on' : ''} fill={s <= result.stars ? 'currentColor' : 'none'} style={{ animationDelay: `${s * 0.15}s` }} />
+            ))}
+          </div>
+          <div className="pl-tiles">
+            <div className="pl-tile is-xp">
+              <span>Total XP</span>
+              <b>+{result.xp}</b>
+            </div>
+            <div className="pl-tile is-acc">
+              <span>{isTest ? 'Solved' : 'Slips'}</span>
+              <b>{isTest ? `${tally.ok}/${tally.total}` : mistakes === 0 ? 'None!' : mistakes}</b>
+            </div>
+            <div className="pl-tile is-time">
+              <span>Time</span>
+              <b>{time}</b>
+            </div>
+          </div>
+          {node.lesson.kind === 'repertoire' && node.opening && <p>Your moves are now in the repertoire trainer, scheduled for spaced review.</p>}
         </div>
-        <div className="pl-tile is-acc">
-          <span>{isTest ? 'Solved' : 'Slips'}</span>
-          <b>{isTest ? `${tally.ok}/${tally.total}` : mistakes === 0 ? 'None!' : mistakes}</b>
-        </div>
-        <div className="pl-tile is-time">
-          <span>Time</span>
-          <b>{time}</b>
-        </div>
-      </div>
-      {node.lesson.kind === 'repertoire' && node.opening && (
-        <p className="pl-result-sub">Your moves are now in the repertoire trainer, scheduled for spaced review.</p>
-      )}
-      <Foot
-        action="Continue"
-        onAction={() => navigate('/learn')}
-        extra={
-          node.opening ? (
-            <Button variant="secondary" onClick={() => navigate(`/reptrain/${node.opening!.id}/tree?side=${node.opening!.side}&only=learned`)}>
+      }
+      actions={
+        <ActionBar>
+          {node.opening && (
+            <StageButton kind="quiet" onClick={() => navigate(`/reptrain/${node.opening!.id}/tree?side=${node.opening!.side}&only=learned`)}>
               Practise
-            </Button>
-          ) : undefined
-        }
-      />
-    </div>
+            </StageButton>
+          )}
+          <StageButton onClick={() => navigate('/learn')}>Continue</StageButton>
+        </ActionBar>
+      }
+    />
   );
 }
-

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Eye, Lightbulb, RotateCcw, ScanSearch } from 'lucide-react';
-import { applyUci } from '../lib/chess/core';
 import { dailyPuzzle, isMaster, pickPuzzle, puzzleStart, THEME_INFO, updateRating, type Puzzle } from '../lib/puzzles';
-import { describeMove } from '../lib/coach/explain';
-import { lineOutcome, materialPhrase } from '../lib/coach/tactics';
 import { useApp } from '../lib/store/app';
 import { navigate, query, useRoute } from '../lib/router';
 import { Button, Header, Spinner, NextDock } from '../components/ui';
@@ -14,18 +11,9 @@ import { usePuzzleDb } from './Puzzles';
 import { getOpening } from '../lib/openings/book';
 import { toast } from '../components/Toast';
 import { BlockBanner, completeBlock } from '../components/BlockBanner';
+import { puzzleCoachLine } from '../lib/lesson/puzzleCoach';
 
-function coachLine(p: Puzzle): string {
-  const s = puzzleStart(p);
-  const key = p.moves[1];
-  const mv = applyUci(s.fen, key);
-  if (!mv) return '';
-  const out = lineOutcome(s.fen, p.moves.slice(1));
-  const desc = describeMove(s.fen, mv.move)[0] ?? '';
-  if (out.mateFor === s.side) return `${mv.move.san} forces mate${out.mateIn ? ` in ${out.mateIn}` : ''}. ${desc}`;
-  const phrase = out.material >= 1 ? materialPhrase(out.lost[s.side === 'w' ? 'b' : 'w'], out.lost[s.side], out.material) : null;
-  return `${mv.move.san}${phrase ? ` ${phrase}` : ''}. ${desc}`.trim();
-}
+const coachLine = puzzleCoachLine;
 
 export function PuzzleSession() {
   const path = useRoute();

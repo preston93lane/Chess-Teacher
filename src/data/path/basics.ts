@@ -224,7 +224,7 @@ export const basics: Level = {
           concept: 'opening',
           steps: [
             line('The most famous trap: queen and bishop gang up on f7.', '1.e4 e5 2.Bc4 Nc6 3.Qh5 {Two attackers on f7…} Nf6?? {Black attacks the queen but forgets the threat.} 4.Qxf7# {Checkmate in four moves.}'),
-            move('Now you are Black. White threatens Qxf7#. Defend!', 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3', 'g6', '…g6 blocks the queen and attacks it. …Qe7 also defends f7.', { accept: ['Qe7', 'Qf6'], orientation: 'b' }),
+            move('Now you are Black. White threatens Qxf7#. Defend!', 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3', 'g6', '…g6 blocks the queen and attacks it. When she comes back with Qf3 to hit f7 again, …Nf6 blocks the f-file and develops a piece. (…Qe7 also defends f7.)', { accept: ['Qe7', 'Qf6'], orientation: 'b' }),
             say('After …g6, White’s queen has to move again and you’ll gain time with …Nf6. Early queen attacks backfire when you defend calmly.', { mood: 'happy' }),
             puzzles('Mate the careless king.', ['mateIn1'], 3, { need: ['opening'] }),
           ],

@@ -6,6 +6,8 @@ export interface LessonTask {
   accept: string[];
   explain: string;
   hint?: string;
+  /** The full forcing line from the key move (SAN), played out after the first move. */
+  line?: string[];
 }
 
 export interface LessonSection {

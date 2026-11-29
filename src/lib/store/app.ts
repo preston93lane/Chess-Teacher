@@ -23,6 +23,8 @@ export interface Settings {
   moveDots: boolean;
   /** Endgame practice: tint the squares your pieces cover. */
   cutoffSquares: boolean;
+  /** Rookie reads lesson text aloud. */
+  narration: boolean;
   coachLive: boolean;
   /** Coach comments on what matters before each of your moves. */
   coachTalk: boolean;
@@ -225,6 +227,7 @@ export const defaultSettings: Settings = {
   sound: true,
   moveDots: true,
   cutoffSquares: true,
+  narration: true,
   coachLive: true,
   coachTalk: true,
   showEval: true,

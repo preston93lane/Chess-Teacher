@@ -28,12 +28,31 @@ export const key = (sans: string[]) => sans.join(' ');
 
 const treeCache = new WeakMap<Opening, { tree: Tree; lines: TrainLine[] }>();
 
-/** The opening's lines merged into one move tree (keyed by path from the start). */
-export function buildTree(o: Opening): { tree: Tree; lines: TrainLine[] } {
-  const hit = treeCache.get(o);
-  if (hit) return hit;
-  const tree: Tree = new Map([['', { children: [] }]]);
-  const lines: TrainLine[] = [];
+/** What the learner changed: lines switched off, and moves Rookie added. */
+export interface TreeExtras {
+  excluded?: string[];
+  growth?: { paths: string[]; notes: Record<string, string> };
+}
+
+const commonPrefix = (a: string[], b: string[]) => {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+};
+
+/**
+ * The opening's lines merged into one move tree (keyed by path from the
+ * start), minus lines you switched off, plus what Rookie grew. Lines that a
+ * longer line extends are folded into it, so every line ends at a leaf.
+ */
+export function buildTree(o: Opening, extras?: TreeExtras): { tree: Tree; lines: TrainLine[] } {
+  const plain = !extras || (!extras.excluded?.length && !extras.growth?.paths.length);
+  if (plain) {
+    const hit = treeCache.get(o);
+    if (hit) return hit;
+  }
+  const excluded = new Set(extras?.excluded ?? []);
+  const base: (TrainLine & { comments: (string | undefined)[] })[] = [];
   for (const l of o.lines) {
     let parsed;
     try {
@@ -42,20 +61,69 @@ export function buildTree(o: Opening): { tree: Tree; lines: TrainLine[] } {
       continue;
     }
     if (!parsed.sans.length) continue;
-    lines.push({ id: l.id, name: l.name, sans: parsed.sans });
-    parsed.sans.forEach((san, i) => {
-      const parent = key(parsed.sans.slice(0, i));
-      const k = key(parsed.sans.slice(0, i + 1));
-      const p = tree.get(parent)!;
-      if (!p.children.includes(san)) p.children.push(san);
+    base.push({ id: l.id, name: l.name, sans: parsed.sans, comments: parsed.comments });
+  }
+  // Rookie's additions: each belongs to the base line it shares most moves with.
+  const grown: (TrainLine & { comments: (string | undefined)[]; grown: true })[] = [];
+  for (const p of extras?.growth?.paths ?? []) {
+    const sans = p.split(' ');
+    let parent: TrainLine | undefined;
+    let best = 0;
+    for (const b of base) {
+      const n = commonPrefix(b.sans, sans);
+      if (n > best) {
+        best = n;
+        parent = b;
+      }
+    }
+    if (!parent || best < 2 || excluded.has(parent.id)) continue;
+    const branchAt = commonPrefix(parent.sans, sans);
+    const name = branchAt >= parent.sans.length ? `${parent.name}, deeper` : `${parent.name}: ${moveLabel(branchAt, sans[branchAt])}`;
+    grown.push({ id: `grow:${p}`, name, sans, comments: sans.map((_, i) => extras?.growth?.notes[key(sans.slice(0, i + 1))]), grown: true });
+  }
+  const all = [...base.filter((b) => !excluded.has(b.id)), ...grown];
+  const tree: Tree = new Map([['', { children: [] }]]);
+  for (const l of all)
+    l.sans.forEach((san, i) => {
+      const parent = key(l.sans.slice(0, i));
+      const k = key(l.sans.slice(0, i + 1));
+      const pn = tree.get(parent)!;
+      if (!pn.children.includes(san)) pn.children.push(san);
       const node = tree.get(k) ?? { children: [] };
-      if (!node.note && parsed.comments[i]) node.note = parsed.comments[i];
+      if (!node.note && l.comments[i]) node.note = l.comments[i];
       tree.set(k, node);
     });
+  // A line that another line extends is folded into the longer one (it keeps the base name).
+  const lines: TrainLine[] = [];
+  for (const l of all) {
+    const k = key(l.sans);
+    const longer = all.find((x) => x !== l && x.sans.length > l.sans.length && key(x.sans).startsWith(k + ' '));
+    if (longer) continue;
+    if (lines.some((x) => key(x.sans) === k)) continue;
+    lines.push({ id: l.id, name: l.name, sans: l.sans });
   }
   const out = { tree, lines };
-  treeCache.set(o, out);
+  if (plain) treeCache.set(o, out);
   return out;
+}
+
+/** The base line (from the opening itself) that a training line belongs to. */
+export function baseLineOf(o: Opening, line: TrainLine): string {
+  if (!line.id.startsWith('grow:')) return line.id;
+  let best = 0;
+  let id = line.id;
+  for (const l of o.lines) {
+    try {
+      const n = commonPrefix(parseLine(o, l.id).sans, line.sans);
+      if (n > best) {
+        best = n;
+        id = l.id;
+      }
+    } catch {
+      /* skip */
+    }
+  }
+  return id;
 }
 
 export const turnAt = (ply: number): Color => (ply % 2 === 0 ? 'w' : 'b');
@@ -215,4 +283,34 @@ export function styledAnswer(tree: Tree, path: string[], side: Color): { san: st
   const best = [...options].sort((a, b) => score(b) - score(a))[0];
   const share = Math.round((best.total / entry.total) * 100);
   return { san: best.san, reason: mine.has(best.san) ? `in keeping with your repertoire — ${share}% of master games` : `${share}% of master games` };
+}
+
+/**
+ * Lines in the order to practise them: most due or shaky moves first, then
+ * the ones practised longest ago. Ties are shuffled so sessions vary.
+ */
+export function orderByNeed(lines: TrainLine[], side: Color, stats: Record<string, CardState>, now = Date.now()): TrainLine[] {
+  const score = (l: TrainLine) => {
+    let due = 0;
+    let shaky = 0;
+    let last = 0;
+    let unknown = 0;
+    const keys = myKeys(l.sans, side);
+    for (const k of keys) {
+      const s = stats[k];
+      if (!s) {
+        unknown++;
+        continue;
+      }
+      if (s.due <= now) due++;
+      if (s.lapses > 0 && s.interval < 3) shaky++;
+    }
+    // When the line was last played: its deepest move (shared opening moves get played every run).
+    last = stats[keys[keys.length - 1]]?.last ?? 0;
+    return { due, shaky, last, unknown };
+  };
+  return lines
+    .map((l) => ({ l, s: score(l), r: Math.random() }))
+    .sort((a, b) => b.s.due + b.s.shaky * 2 - (a.s.due + a.s.shaky * 2) || a.s.unknown - b.s.unknown || a.s.last - b.s.last || a.r - b.r)
+    .map((x) => x.l);
 }

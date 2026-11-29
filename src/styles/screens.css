@@ -771,3 +771,7 @@
 .egr-lives { display: flex; gap: 4px; align-items: center; color: var(--faint); }
 .egr-lives .is-on { color: #ff5a6e; }
 .egr-par-dot { color: #f2b33d !important; }
+.reptrain-grow { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #f2c14e 12%, var(--surface)); border: 1px solid color-mix(in srgb, #f2c14e 40%, var(--line)); }
+.reptrain-grow svg { color: #f2c14e; flex: none; margin-top: 2px; }
+.reptrain-grow p { margin: 0; }
+.rep-manage-line.is-off .list-item-title, .rep-manage-line.is-off .list-item-sub { opacity: 0.5; }

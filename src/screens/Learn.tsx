@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Crown, Flame, Star, Target, Zap, ClipboardCheck, Sparkles, ChevronRight, Flag, Swords } from 'lucide-react';
 import { useApp, streak, today } from '../lib/store/app';
-import { navigate } from '../lib/router';
+import { currentPath, navigate, query } from '../lib/router';
 import { buildPath, pathStatus, startUnitIndex, LEVEL_ORDER, type NodeStatus, type PathNode } from '../lib/path/plan';
-import { FOCUS_INFO, STYLE_PORTRAIT } from '../lib/path/profile';
+import { FOCUS_INFO, SLOT_CHOICES, STYLE_PORTRAIT } from '../lib/path/profile';
+
+type Slot = 'white' | 'vsE4' | 'vsD4';
+const SLOTS: Slot[] = ['white', 'vsE4', 'vsD4'];
+const SLOT_TITLE: Record<Slot, string> = { white: 'Your White opening', vsE4: 'Your answer to 1.e4', vsD4: 'Your answer to 1.d4' };
+const SLOT_SHORT: Record<Slot, string> = { white: 'White', vsE4: 'vs 1.e4', vsD4: 'vs 1.d4' };
 import { getOpening } from '../lib/openings/book';
 import { Rookie } from '../components/Mascot';
 import { Button, Sheet } from '../components/ui';
@@ -204,6 +209,7 @@ function ProfileCard() {
   const profile = useApp((s) => s.learn.profile)!;
   const setProfile = useApp((s) => s.setLearnProfile);
   const [picking, setPicking] = useState(false);
+  const [slot, setSlot] = useState<Slot | null>(() => (query(currentPath()).get('change') === '1' ? 'white' : null));
   const suggested = startUnitFor(profile.placement?.elo ?? profile.rating).unit.id;
   const games = useApp((s) => s.games.filter((g) => g.myColor).length);
   const p = STYLE_PORTRAIT[profile.style];
@@ -222,10 +228,10 @@ function ProfileCard() {
       </div>
       <div className="learn-rep">
         {names.map((n, i) => (
-          <span key={i} className="learn-rep-chip">
+          <button key={i} className="learn-rep-chip" onClick={() => setSlot(SLOTS[i])} aria-label={`Change ${['your White opening', 'your answer to 1.e4', 'your answer to 1.d4'][i]}: ${n}`}>
             <span>{['White', 'vs 1.e4', 'vs 1.d4'][i]}</span>
             {n}
-          </span>
+          </button>
         ))}
       </div>
       <div className="learn-profile-actions">
@@ -249,6 +255,41 @@ function ProfileCard() {
           </button>
         </div>
       </div>
+      {slot && (
+        <Sheet open onClose={() => setSlot(null)} title={SLOT_TITLE[slot]}>
+          <div className="segmented mb8">
+            {SLOTS.map((x) => (
+              <button key={x} className={x === slot ? 'is-on' : ''} onClick={() => setSlot(x)}>
+                {SLOT_SHORT[x]}
+              </button>
+            ))}
+          </div>
+          <p className="ls-note">The new opening’s lessons take the old one’s place on your path. What you’ve already learned stays in your repertoire.</p>
+          <div className="ls-picks">
+            {SLOT_CHOICES[slot].map((oid) => {
+              const o = getOpening(oid);
+              if (!o) return null;
+              return (
+                <button
+                  key={oid}
+                  className={`ls-pick${profile[slot] === oid ? ' is-on' : ''}`}
+                  onClick={() => {
+                    setProfile({ ...profile, [slot]: oid });
+                    setSlot(null);
+                  }}
+                >
+                  <b>{o.name}</b>
+                  <span>{o.tagline}</span>
+                  <small>{o.level}</small>
+                </button>
+              );
+            })}
+          </div>
+          <button className="learn-link" onClick={() => navigate('/repertoire')}>
+            Manage your repertoire
+          </button>
+        </Sheet>
+      )}
       {picking && (
         <Sheet open onClose={() => setPicking(false)} title="Where to start">
           <StartPicker

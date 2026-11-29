@@ -133,6 +133,15 @@ export interface PlanState {
 }
 
 /** Learn path progress. */
+export interface RepGrowth {
+  /** Full paths from the start (space-separated SAN) that extend the tree. */
+  paths: string[];
+  /** Notes for added moves, keyed by path. */
+  notes: Record<string, string>;
+  /** `from`: index of the first move Rookie added. */
+  log: { path: string; at: number; kind: 'deeper' | 'branch'; from?: number }[];
+}
+
 export interface LearnState {
   xp: number;
   /** Finished lessons: best stars (1–3), first finish and plays. */
@@ -166,6 +175,16 @@ interface AppState {
   repTrain: Record<string, Record<string, CardState>>;
   learnRepMoves: (openingId: string, keys: string[]) => void;
   gradeRepMove: (openingId: string, key: string, grade: Grade) => void;
+  /** Moves Rookie added to a repertoire during review (deeper lines and new opponent branches). */
+  repGrowth: Record<string, RepGrowth>;
+  addRepGrowth: (openingId: string, path: string[], notes: Record<string, string>, kind: 'deeper' | 'branch', from: number) => void;
+  /** Remove an added path and everything Rookie grew from it. */
+  removeRepGrowth: (openingId: string, pathKey: string) => void;
+  /** Line ids you've switched off for training, per opening. */
+  repExcluded: Record<string, string[]>;
+  setRepExcluded: (openingId: string, lineIds: string[]) => void;
+  /** Forget training progress (and Rookie's additions) for an opening. */
+  resetRepTrain: (openingId: string) => void;
   /** Results in Chess960 and Fog of War against the bots. */
   /** Your own repertoires (built in the repertoire builder). */
   customReps: Record<string, Repertoire>;
@@ -332,6 +351,31 @@ export const useApp = create<AppState>()(
         cur[key] = schedule(cur[key] ?? newCardState(now), grade, now);
         set({ repTrain: { ...get().repTrain, [oid]: cur } });
       },
+      repGrowth: {},
+      addRepGrowth: (oid, path, notes, kind, from) => {
+        const g = get().repGrowth[oid] ?? { paths: [], notes: {}, log: [] };
+        const k = path.join(' ');
+        if (g.paths.includes(k)) return;
+        set({ repGrowth: { ...get().repGrowth, [oid]: { paths: [...g.paths, k], notes: { ...g.notes, ...notes }, log: [...g.log, { path: k, at: Date.now(), kind, from }].slice(-200) } } });
+      },
+      removeRepGrowth: (oid, pk) => {
+        const g = get().repGrowth[oid];
+        if (!g) return;
+        const gone = (p: string) => p === pk || p.startsWith(pk + ' ');
+        const paths = g.paths.filter((p) => !gone(p));
+        const notes = Object.fromEntries(Object.entries(g.notes).filter(([k]) => !gone(k)));
+        const train = Object.fromEntries(Object.entries(get().repTrain[oid] ?? {}).filter(([k]) => !gone(k) || g.paths.some((p) => !gone(p) && (p === k || p.startsWith(k + ' ')))));
+        set({ repGrowth: { ...get().repGrowth, [oid]: { ...g, paths, notes } }, repTrain: { ...get().repTrain, [oid]: train } });
+      },
+      repExcluded: {},
+      setRepExcluded: (oid, ids) => set({ repExcluded: { ...get().repExcluded, [oid]: ids } }),
+      resetRepTrain: (oid) => {
+        const train = { ...get().repTrain };
+        delete train[oid];
+        const growth = { ...get().repGrowth };
+        delete growth[oid];
+        set({ repTrain: train, repGrowth: growth });
+      },
       drills: {},
       recordDrill: (id, passed, moves, grade) => {
         const cur: DrillStat = get().drills[id] ?? { passed: false, attempts: 0 };
@@ -489,6 +533,8 @@ export const useApp = create<AppState>()(
           vision: data.vision ?? {},
           drills: data.drills ?? {},
           repTrain: data.repTrain ?? {},
+          repGrowth: data.repGrowth ?? {},
+          repExcluded: data.repExcluded ?? {},
           variantStats: data.variantStats ?? {},
           customReps: data.customReps ?? {},
           scouts: data.scouts ?? {},
@@ -496,7 +542,7 @@ export const useApp = create<AppState>()(
           learn: { ...defaultLearn, ...(data.learn ?? {}) },
         }),
       resetAll: () =>
-        set({ settings: defaultSettings, games: [], cards: {}, lessons: {}, repertoire: {}, activity: {}, plan: null, puzzles: defaultPuzzleStats, classics: {}, program: null, quiz: { best: {}, rounds: 0, history: [] }, vision: {}, drills: {}, repTrain: {}, variantStats: {}, customReps: {}, scouts: {}, learn: defaultLearn }),
+        set({ settings: defaultSettings, games: [], cards: {}, lessons: {}, repertoire: {}, activity: {}, plan: null, puzzles: defaultPuzzleStats, classics: {}, program: null, quiz: { best: {}, rounds: 0, history: [] }, vision: {}, drills: {}, repTrain: {}, repGrowth: {}, repExcluded: {}, variantStats: {}, customReps: {}, scouts: {}, learn: defaultLearn }),
     }),
     {
       name: 'outpost-state-v1',
@@ -516,6 +562,8 @@ export const useApp = create<AppState>()(
         vision: s.vision,
         drills: s.drills,
         repTrain: s.repTrain,
+        repGrowth: s.repGrowth,
+        repExcluded: s.repExcluded,
         variantStats: s.variantStats,
         customReps: s.customReps,
         scouts: s.scouts,

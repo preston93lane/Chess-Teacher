@@ -1,5 +1,6 @@
 import { repToOpening } from '../lib/repertoire';
 import { RepTrainPanel } from './RepTrainer';
+import { buildTree, summary as trainSummary } from '../lib/repTrainer';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronsLeft, Plus, Repeat, Sparkles, Swords, Trash2, Wand2 } from 'lucide-react';
 import { Chess, uid, pvToSan, type Color, type PieceSymbol, type Square } from '../lib/chess/core';
@@ -33,6 +34,23 @@ export function RepertoireList() {
   const [side, setSide] = useState<Color>('w');
   const [from, setFrom] = useState('empty');
   const list = Object.values(reps).sort((a, b) => b.updatedAt - a.updatedAt);
+  const libRep = useApp((s) => s.repertoire);
+  const repTrain = useApp((s) => s.repTrain);
+  const growthAll = useApp((s) => s.repGrowth);
+  const excludedAll = useApp((s) => s.repExcluded);
+  const profile = useApp((s) => s.learn.profile);
+  const learning = useMemo(() => {
+    const ids = new Set(Object.keys(libRep));
+    if (profile) for (const id of [profile.white, profile.vsE4, profile.vsD4]) if (repTrain[id]) ids.add(id);
+    return [...ids]
+      .map((id) => ({ id, o: OPENINGS.find((x) => x.id === id) }))
+      .filter((x) => x.o)
+      .map(({ id, o }) => {
+        const side = libRep[id]?.side ?? o!.side;
+        const { lines } = buildTree(o!, { growth: growthAll[id], excluded: excludedAll[id] });
+        return { id, name: o!.name, side, sum: trainSummary(lines, side, repTrain[id] ?? {}), grown: growthAll[id]?.paths.length ?? 0 };
+      });
+  }, [libRep, repTrain, growthAll, excludedAll, profile]);
 
   const create = () => {
     const id = uid('r');
@@ -53,6 +71,27 @@ export function RepertoireList() {
         sub="Build your own opening tree with the coach: master statistics and the engine at every move, gaps flagged, lines drilled with spaced repetition."
         actions={<Button size="sm" icon={<Plus size={16} />} onClick={() => setOpen(true)}>New</Button>}
       />
+      {learning.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">Openings you’re learning</h2>
+          <div className="list">
+            {learning.map((r) => (
+              <button key={r.id} className="list-item" onClick={() => navigate(`/repertoire/manage/${r.id}?side=${r.side}`)}>
+                <span className={`pill-color pill-${r.side}`} />
+                <span className="list-item-main">
+                  <span className="list-item-title">{r.name}</span>
+                  <span className="list-item-sub">
+                    {r.sum.learnedLines} of {r.sum.lines} lines learned{r.sum.due ? `, ${r.sum.due} due` : ''}
+                    {r.grown ? `, ${r.grown} added by Rookie` : ''}
+                  </span>
+                </span>
+                <span className="link-btn small">Manage</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <h2 className="section-title">Your own repertoires</h2>
       {list.length === 0 ? (
         <Empty title="No repertoire yet" action={<Button icon={<Plus size={16} />} onClick={() => setOpen(true)}>Build one</Button>}>
           Start empty and let the coach suggest moves, or start from one of the library openings and make it yours.

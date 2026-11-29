@@ -472,3 +472,5 @@
 .eg-cut-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: rgba(255, 70, 95, 0.5); }
 .eg-box-swatch { display: inline-block; }
 .eg-watch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+button.learn-rep-chip { border: 0; color: var(--text); font-family: inherit; cursor: pointer; }
+button.learn-rep-chip:hover { background: var(--surface-3); }

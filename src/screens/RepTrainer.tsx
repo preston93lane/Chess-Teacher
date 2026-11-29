@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Check, Eye, GitBranch, Repeat, Shuffle } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Eye, GitBranch, Repeat, Shuffle, Sparkles } from 'lucide-react';
 import { Chess, type Color, type PieceSymbol, type Square } from '../lib/chess/core';
 import { getOpening } from '../lib/openings/book';
 import { useApp } from '../lib/store/app';
@@ -9,7 +9,8 @@ import { describeMove } from '../lib/coach/explain';
 import { ContinuationPanel } from '../components/Continuation';
 import { loadExplorer } from '../lib/explorer';
 import { addPath } from '../lib/repertoire';
-import { buildTree, styledAnswer, surpriseReply, fenAt, isLearned, key, moveLabel, myKeys, myMoves, pickReply, summary, turnAt, type TrainLine } from '../lib/repTrainer';
+import { buildTree, styledAnswer, surpriseReply, fenAt, isLearned, key, moveLabel, myKeys, myMoves, orderByNeed, summary, turnAt, type TrainLine } from '../lib/repTrainer';
+import { proposeGrowth, readyToGrow } from '../lib/repGrowth';
 import { Board, type Arrow } from '../components/Board';
 import { Button, Header, NextDock, Sheet, Toggle } from '../components/ui';
 import type { Opening } from '../lib/openings/types';
@@ -35,7 +36,10 @@ function homeOf(o: Opening) {
 
 function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { opening: Opening; side: Color; mode: RepMode; lineId: string | null; onlyLearned: boolean; surpriseInit: boolean }) {
   const oid = opening.id;
-  const { tree, lines } = useMemo(() => buildTree(opening), [opening]);
+  const growth = useApp((s) => s.repGrowth[oid]);
+  const excluded = useApp((s) => s.repExcluded[oid]);
+  const addRepGrowth = useApp((s) => s.addRepGrowth);
+  const { tree, lines } = useMemo(() => buildTree(opening, { growth, excluded }), [opening, growth, excluded]);
   const stats = useApp((s) => s.repTrain[oid]) ?? {};
   const learnRepMoves = useApp((s) => s.learnRepMoves);
   const gradeRepMove = useApp((s) => s.gradeRepMove);
@@ -48,7 +52,30 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
     return [];
   });
   const [qi, setQi] = useState(0);
-  const target = mode === 'tree' ? null : queue[qi] ?? null;
+  // Whole-repertoire practice cycles through your lines, most in need first, before any repeats.
+  const cycle = useRef<string[]>([]);
+  const nextFirst = useRef<string | null>(null);
+  const pickCycleLine = (): TrainLine | null => {
+    const st = useApp.getState().repTrain[oid] ?? {};
+    const pool = lines.filter((l) => !onlyLearned || isLearned(l, side, st));
+    if (!pool.length) return null;
+    if (nextFirst.current) {
+      const forced = pool.find((l) => l.id === nextFirst.current) ?? lines.find((l) => l.id === nextFirst.current);
+      nextFirst.current = null;
+      if (forced) return forced;
+    }
+    if (!cycle.current.some((id) => pool.some((l) => l.id === id))) cycle.current = orderByNeed(pool, side, st).map((l) => l.id);
+    const id = cycle.current.find((x) => pool.some((l) => l.id === x))!;
+    cycle.current = cycle.current.filter((x) => x !== id);
+    return pool.find((l) => l.id === id)!;
+  };
+  const [treeTarget, setTreeTarget] = useState<TrainLine | null>(() => (mode === 'tree' ? pickCycleLine() : null));
+  const [grownTarget, setGrownTarget] = useState<TrainLine | null>(null);
+  const target = grownTarget ?? (mode === 'tree' ? treeTarget : queue[qi] ?? null);
+  // Growth: at most one addition per session, and a couple per opening per day.
+  const [growing, setGrowing] = useState(false);
+  const [grewText, setGrewText] = useState<string | null>(null);
+  const grewThisSession = useRef(false);
 
   const [path, setPath] = useState<string[]>([]);
   const [done, setDone] = useState(false);
@@ -78,6 +105,8 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
     }
   };
   const [offBook, setOffBook] = useState<{ san: string; ply: number; share: number; games: number } | null>(null);
+  const offBookRef = useRef(false);
+  offBookRef.current = !!offBook;
   const customRep = useApp((s) => (oid.startsWith('rep:') ? s.customReps[oid.slice(4)] : undefined));
   const saveRep = useApp((s) => s.saveRep);
   const [added, setAdded] = useState(false);
@@ -103,7 +132,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
     if (atEnd) return;
     const id = setTimeout(() => {
       // Now and then, step off your preparation with a popular master move.
-      if (!target && surprise && surpriseRun.current && path.length < 14 && Math.random() < 0.45) {
+      if (mode === 'tree' && !grownTarget && surprise && surpriseRun.current && path.length < 14 && Math.random() < 0.45) {
         const s = surpriseReply(tree, path);
         if (s) {
           soundForSan(s.san);
@@ -115,7 +144,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
           return;
         }
       }
-      const san = target ? target.sans[ply] : pickReply(tree, path, side, stats, onlyLearned);
+      const san = target ? target.sans[ply] : null;
       if (!san) {
         finish(path);
         return;
@@ -136,6 +165,8 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
   function finish(p: string[]) {
     if (done || finishedRef.current) return;
     finishedRef.current = true;
+    // A clean run of a line you know well: Rookie adds to it.
+    if (failed.size === 0 && target && mode !== 'learn' && !offBookRef.current && maybeGrow(p, target)) return;
     setDone(true);
     playSound('end');
     logActivity('lines');
@@ -150,7 +181,51 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
     }));
   }
 
+  /** Start growing the line if it's ready. Returns true when the run continues into new moves. */
+  function maybeGrow(p: string[], line: TrainLine): boolean {
+    if (grewThisSession.current || key(p) !== key(line.sans)) return false;
+    const st = useApp.getState().repTrain[oid] ?? {};
+    if (!readyToGrow(line, side, st)) return false;
+    const log = useApp.getState().repGrowth[oid]?.log ?? [];
+    const today = new Date().toDateString();
+    if (log.filter((x) => new Date(x.at).toDateString() === today).length >= 3) return false;
+    grewThisSession.current = true;
+    setGrowing(true);
+    learnRepMoves(oid, myKeys(p, side));
+    void proposeGrowth(tree, line, side, log.length % 2 === 1)
+      .then((g) => {
+        setGrowing(false);
+        if (!g) {
+          finishedRef.current = false;
+          finish(p);
+          return;
+        }
+        addRepGrowth(oid, g.path, g.notes, g.kind, g.from);
+        setGrewText(g.text);
+        const grown: TrainLine = { id: `grow:${key(g.path)}`, name: line.name, sans: g.path };
+        if (g.kind === 'deeper') {
+          // Keep going: the opponent plays the new move and you learn your answer.
+          setGrownTarget(grown);
+          finishedRef.current = false;
+        } else {
+          // Teach the new branch on the next run.
+          nextFirst.current = grown.id;
+          finishedRef.current = false;
+          finish(p);
+        }
+      })
+      .catch(() => {
+        setGrowing(false);
+        finishedRef.current = false;
+        finish(p);
+      });
+    return true;
+  }
+
   function restart() {
+    if (mode === 'tree') setTreeTarget(pickCycleLine());
+    setGrownTarget(null);
+    setGrewText(null);
     finishedRef.current = false;
     surpriseRun.current = Math.random() < 0.35;
     setPath([]);
@@ -242,7 +317,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
           <Board fen={fen} orientation={side} movable={!done && myTurn ? side : null} onMove={onMove} lastMove={lastMove} arrows={arrows} />
         </div>
         <div className="side-col">
-          <div className="panel stack reptrain">
+          <div className="panel stack reptrain" data-path={path.join(' ')} data-expected={myTurn && !done ? expected.join(',') : ''} data-line={target?.id ?? ''}>
             {lineName && <p className="faint small">{lineName}</p>}
             <p className="reptrain-moves num">
               {path.length ? path.map((s, i) => <span key={i} className={turnAt(i) === side ? 'is-mine' : ''}>{i % 2 === 0 || i === 0 ? moveLabel(i, s) : s} </span>) : <span className="muted">Starting position</span>}
@@ -256,7 +331,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
                     {opp} played <strong className="num">{moveLabel(callout.ply, callout.san)}</strong>
                     {callout.others.length > 0 && <span className="muted"> — your repertoire also covers {callout.others.map((s) => moveLabel(callout.ply, s)).join(', ')}.</span>}
                   </p>
-                  {callout.note && mode === 'learn' && <p className="muted small">{callout.note}</p>}
+                  {callout.note && (mode === 'learn' || teaching) && <p className="muted small">{callout.note}</p>}
                 </div>
               </div>
             )}
@@ -289,7 +364,19 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
                 {!teaching && !wrong && !hint && <button className="link-btn" onClick={() => setHint(true)}><Eye size={14} /> Show me</button>}
               </>
             )}
-            {!done && !myTurn && !atEnd && <p className="muted small">{opp} is choosing a reply…</p>}
+            {growing && (
+              <div className="reptrain-grow">
+                <Sparkles size={16} />
+                <p>You know this line well. Rookie is looking a move deeper with the engine…</p>
+              </div>
+            )}
+            {grewText && (
+              <div className="reptrain-grow is-new">
+                <Sparkles size={16} />
+                <p>{grewText}</p>
+              </div>
+            )}
+            {!done && !myTurn && !atEnd && !growing && <p className="muted small">{opp} is choosing a reply…</p>}
 
             {done && (
               <div className="stack">
@@ -382,7 +469,9 @@ function LinePicker({ open, onClose, opening, side, lines, stats }: { open: bool
 /** Entry point shown on a repertoire or opening page: the two phases. */
 export function RepTrainPanel({ opening, side }: { opening: Opening; side: Color }) {
   const stats = useApp((s) => s.repTrain[opening.id]) ?? {};
-  const { lines } = useMemo(() => buildTree(opening), [opening]);
+  const growth = useApp((s) => s.repGrowth[opening.id]);
+  const excluded = useApp((s) => s.repExcluded[opening.id]);
+  const { lines } = useMemo(() => buildTree(opening, { growth, excluded }), [opening, growth, excluded]);
   const [open, setOpen] = useState(false);
   if (!lines.length) return null;
   const s = summary(lines, side, stats);
@@ -409,7 +498,10 @@ export function RepTrainPanel({ opening, side }: { opening: Opening; side: Color
           <span className="muted small">The opponent varies between the replies in your tree, leaning on what you’re due to review. Play your moves from memory.</span>
         </span>
       </button>
-      <button className="link-btn" onClick={() => setOpen(true)}>Practise one specific line</button>
+      <div className="row">
+        <button className="link-btn" onClick={() => setOpen(true)}>Practise one specific line</button>
+        <button className="link-btn" onClick={() => navigate(`/repertoire/manage/${opening.id}?side=${side}`)}>Manage lines</button>
+      </div>
       <LinePicker open={open} onClose={() => setOpen(false)} opening={opening} side={side} lines={lines} stats={stats} />
     </div>
   );

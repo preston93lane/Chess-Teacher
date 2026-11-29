@@ -47,6 +47,7 @@ import { LearnScreen } from './screens/Learn';
 import { LearnStart } from './screens/LearnStart';
 import { EndgameWatch } from './screens/EndgameWatch';
 import { EndgameRush } from './screens/EndgameRush';
+import { RepertoireManage } from './screens/RepertoireManage';
 import { PlacementScreen } from './screens/Placement';
 import { PathLessonScreen } from './screens/PathLesson';
 import { CoachCheck } from './screens/CoachCheck';
@@ -101,6 +102,7 @@ function route(path: string): ReactNode {
   if (p === '/repertoire') return <RepertoireList />;
   if (p === '/scout') return <ScoutHome />;
   if ((m = match('/scout/:key', p))) return <ScoutReport key={p} scoutKey={decodeURIComponent(m.key)} />;
+  if ((m = match('/repertoire/manage/:openingId', p))) return <RepertoireManage key={p} openingId={decodeURIComponent(m.openingId)} />;
   if ((m = match('/repertoire/:id', p))) return <RepertoireBuilder key={p} id={m.id} />;
   if (p === '/insights') return <InsightsScreen />;
   if (p === '/report') return <WeeklyReport />;

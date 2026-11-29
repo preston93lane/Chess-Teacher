@@ -461,3 +461,9 @@
 .learn-node-wrap.is-before .learn-node { opacity: 0.7; }
 .learn-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .pl-foot-pause { display: inline-flex; align-items: center; gap: 6px; margin-right: 0; }
+/* ---------- Endgame demonstrations ---------- */
+.eg-watch-head { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px; }
+.eg-watch-head .ls-kicker { margin-top: 0; }
+.eg-watch-head b { font-size: 18px; font-weight: 900; }
+.eg-watch-legend { display: flex; align-items: center; gap: 8px; max-width: 440px; margin: 0 auto 10px; font-size: 13px; color: var(--muted); }
+.eg-box-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; background: rgba(255, 196, 70, 0.6); }

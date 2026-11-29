@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Crosshair, Database, Eye, Swords } from 'lucide-react';
 import { getLesson } from '../data/lessons';
+import { ENDGAME_DEMOS } from '../data/endgameDemos';
 import type { LessonSection } from '../lib/lessons/types';
 import { Chess, type Color, type PieceSymbol, type Square } from '../lib/chess/core';
 import { uciOf } from '../lib/chess/core';
@@ -240,6 +241,11 @@ function SectionView({ section, solved, onSolved }: { section: LessonSection; so
         {section.explore && (
           <Button variant="secondary" icon={<Database size={16} />} onClick={() => navigate(section.pgn ? `/explorer?moves=${encodeURIComponent(section.pgn)}` : `/explorer?fen=${encodeURIComponent(base.fen)}`)}>
             Master games from here
+          </Button>
+        )}
+        {section.drill && ENDGAME_DEMOS[section.drill] && (
+          <Button icon={<Eye size={16} />} onClick={() => navigate(`/endgames/${section.drill}/watch`)}>
+            Watch Rookie do it
           </Button>
         )}
         {section.drill && (

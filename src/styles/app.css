@@ -582,3 +582,4 @@ button.list-item:hover { background: var(--surface-2); }
 .appearance.is-compact .piece-sets { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
 .appearance.is-compact .swatch { padding: 5px; }
 .appearance.is-compact .swatch span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sq-mark-box::before { content: ''; position: absolute; inset: 0; background: rgba(255, 196, 70, 0.38); z-index: 1; }

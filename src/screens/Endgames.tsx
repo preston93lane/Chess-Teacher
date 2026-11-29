@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Crosshair, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowRight, Check, Crosshair, Eye, Footprints, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { bestMove, techniqueHint, whyMove, type BestMove } from '../lib/endgameCoach';
+import { ENDGAME_DEMOS } from '../data/endgameDemos';
+import { RookieSays } from '../components/Mascot';
 import { Chess, type Color, type Square, type PieceSymbol } from '../lib/chess/core';
 import { engine, type EngineLine } from '../lib/engine/stockfish';
 import { useApp, dueDrills } from '../lib/store/app';
@@ -127,6 +130,8 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
   const [phase, setPhase] = useState<Phase>('play');
   const [message, setMessage] = useState('');
   const [hint, setHint] = useState(false);
+  const [shown, setShown] = useState<(BestMove & { why: string; fen: string }) | null>(null);
+  const [finding, setFinding] = useState(false);
   const [better, setBetter] = useState<{ san: string; from: string; to: string; fen: string; uci: string; tried: string } | null>(null);
   const [held, setHeld] = useState(0);
   const recorded = useRef(false);
@@ -205,6 +210,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
     }
     if (m.promotion) promoted.current = true;
     setHint(false);
+    setShown(null);
     setBetter(null);
     soundForSan(m.san);
     rerender();
@@ -253,6 +259,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
     setMessage('');
     setBetter(null);
     setHint(false);
+    setShown(null);
     setHeld(0);
     rerender();
     engine.newGame();
@@ -273,6 +280,8 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
     promoted.current = g.history({ verbose: true }).some((m) => m.color === side && m.promotion);
     setMessage('');
     setBetter(null);
+    setShown(null);
+    setHint(false);
     setHeld(myMovesNow());
     setPhase('play');
     rerender();
@@ -293,6 +302,17 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
     setBetter({ san: m.san, from: m.from, to: m.to, fen: before, uci, tried: mineMove.from + mineMove.to + (mineMove.promotion ?? '') });
   };
 
+  const showMove = async () => {
+    const fenNow = game.current.fen();
+    setFinding(true);
+    assisted.current = true;
+    const b = await bestMove(fenNow).catch(() => null);
+    setFinding(false);
+    if (!b || game.current.fen() !== fenNow) return;
+    setShown({ ...b, fen: fenNow, why: whyMove(drill, fenNow, b.san) });
+  };
+  const demo = ENDGAME_DEMOS[drill.id];
+
   const goalLine =
     drill.goal === 'draw'
       ? `Hold for ${drill.survive ?? 15} moves (or reach a drawn result)`
@@ -312,7 +332,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
             movable={phase === 'play' && c.turn() === side ? side : null}
             onMove={onMove}
             lastMove={last ? [last.from, last.to] : null}
-            arrows={better ? [{ from: better.from, to: better.to, color: 'g' }] : []}
+            arrows={better ? [{ from: better.from, to: better.to, color: 'g' }] : shown && shown.fen === c.fen() ? [{ from: shown.from, to: shown.to, color: 'y' }] : []}
           />
         </div>
         <div className="side-col">
@@ -332,8 +352,29 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
             {phase === 'thinking' && <p className="muted small">Engine to move…</p>}
             {phase === 'checking' && <p className="muted small">Checking that move more deeply…</p>}
             {phase === 'play' && c.turn() === side && <p className="muted small">Your move.</p>}
-            {hint && <p className="eg-hint"><Lightbulb size={14} /> {drill.hint}</p>}
           </div>
+          {demo && !stat?.passed && history.length === 0 && phase === 'play' && (
+            <button className="eg-watch-cta" onClick={() => navigate(`/endgames/${drill.id}/watch`)}>
+              <Eye size={20} />
+              <span>
+                <b>New technique? Watch Rookie do it first</b>
+                <small>A full move-by-move demonstration with the reasons for every move.</small>
+              </span>
+              <ArrowRight size={18} />
+            </button>
+          )}
+          {(hint || shown) && phase === 'play' && (
+            <RookieSays mood="think" size={52}>
+              {shown && shown.fen === c.fen() ? (
+                <p className="pl-text">
+                  Play <b>{shown.san}</b> (yellow arrow). {shown.why}
+                  {shown.mateIn ? ` Perfect play mates in ${shown.mateIn}.` : ''}
+                </p>
+              ) : (
+                <p className="pl-text">{techniqueHint(drill, c.fen())}</p>
+              )}
+            </RookieSays>
+          )}
 
           {phase === 'won' && (
             <div className="panel stack eg-result is-won">
@@ -374,10 +415,16 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
 
           {(phase === 'play' || phase === 'thinking' || phase === 'checking') && (
             <div className="row">
-              {!hint && <Button variant="secondary" size="sm" icon={<Lightbulb size={14} />} onClick={() => { setHint(true); assisted.current = true; }}>Hint</Button>}
+              <Button variant="secondary" size="sm" icon={<Lightbulb size={14} />} disabled={phase !== 'play'} onClick={() => { setHint(true); setShown(null); assisted.current = true; }}>Hint</Button>
+              <Button variant="secondary" size="sm" icon={<Footprints size={14} />} disabled={phase !== 'play' || finding || c.turn() !== side} onClick={showMove}>{finding ? 'Finding…' : 'Show me the move'}</Button>
               <Button variant="secondary" size="sm" icon={<Undo2 size={14} />} disabled={phase !== 'play' || history.length <= (engineFirst ? 1 : 0)} onClick={takeBack}>Take back</Button>
               <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={restart}>Restart</Button>
             </div>
+          )}
+          {demo && (
+            <button className="link-btn" onClick={() => navigate(`/endgames/${drill.id}/watch`)}>
+              Watch Rookie play it <ArrowRight size={14} />
+            </button>
           )}
           {lessonId && (
             <button className="link-btn" onClick={() => navigate(`/train/lesson/${lessonId}`)}>

@@ -45,6 +45,7 @@ import { ThreatSpotter, GuessTheMove } from './screens/MasterTrainers';
 import { TrapTrainer } from './screens/Traps';
 import { LearnScreen } from './screens/Learn';
 import { LearnStart } from './screens/LearnStart';
+import { EndgameWatch } from './screens/EndgameWatch';
 import { PlacementScreen } from './screens/Placement';
 import { PathLessonScreen } from './screens/PathLesson';
 import { CoachCheck } from './screens/CoachCheck';
@@ -103,6 +104,7 @@ function route(path: string): ReactNode {
   if (p === '/insights') return <InsightsScreen />;
   if (p === '/report') return <WeeklyReport />;
   if (p === '/endgames') return <EndgamesHub />;
+  if ((m = match('/endgames/:id/watch', p))) return <EndgameWatch key={p} id={m.id} />;
   if ((m = match('/endgames/:id', p))) return <DrillScreen key={p} id={m.id} />;
   if ((m = match('/openings/:id', p))) return <OpeningDetail id={m.id} />;
   if ((m = match('/reptrain/:id/:mode', p))) return <RepTrainer key={p} openingId={m.id} mode={m.mode as RepMode} />;
@@ -171,7 +173,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [hydrated]);
 
-  const immersive = path.startsWith('/learn/lesson') || path.startsWith('/learn/start') || path.startsWith('/learn/placement');
+  const immersive = path.startsWith('/learn/lesson') || path.startsWith('/learn/start') || path.startsWith('/learn/placement') || /^\/endgames\/[^/]+\/watch/.test(path);
   return (
     <div className={`shell${immersive ? ' is-immersive' : ''}`}>
       <nav className="nav" aria-label="Main">

@@ -6,7 +6,8 @@ import { navigate } from '../lib/router';
 import { soundForSan } from '../lib/sound';
 import { getDrill } from '../data/endgames';
 import { ENDGAME_DEMOS } from '../data/endgameDemos';
-import { isBoxDrill, kingBox, whyMove } from '../lib/endgameCoach';
+import { cutoffSquares, isBoxDrill, kingBox, whyMove } from '../lib/endgameCoach';
+import { CutoffToggle, useCutoff } from '../components/CutoffToggle';
 import { Board, type Mark } from '../components/Board';
 import { RookieSays } from '../components/Mascot';
 import { Button } from '../components/ui';
@@ -18,6 +19,7 @@ export function EndgameWatch({ id }: { id: string }) {
   const demo = ENDGAME_DEMOS[id];
   const [idx, setIdx] = useState(0);
   const [auto, setAuto] = useState(false);
+  const cutoff = useCutoff();
   const plies = useMemo(() => {
     if (!drill || !demo) return [];
     const c = new Chess(drill.fen);
@@ -59,7 +61,7 @@ export function EndgameWatch({ id }: { id: string }) {
   const them: Color = drill.side === 'w' ? 'b' : 'w';
   const showBox = isBoxDrill(id);
   const box = showBox ? kingBox(fen, them) : [];
-  const marks: Mark[] = box.map((sq) => ({ sq, color: 'box' }));
+  const marks: Mark[] = [...(cutoff ? cutoffSquares(fen, drill.side).map((sq) => ({ sq, color: 'cut' as const })) : []), ...box.map((sq) => ({ sq, color: 'box' as const }))];
   const end = idx >= plies.length;
   const label = (i: number) => {
     const p = plies[i];
@@ -95,7 +97,10 @@ export function EndgameWatch({ id }: { id: string }) {
       </div>
       <div className="eg-watch-head">
         <span className="ls-kicker">Watch Rookie · {drill.title}</span>
-        {phase && <b>{phase.title}</b>}
+        <div className="eg-watch-row">
+          <b>{phase?.title ?? ''}</b>
+          <CutoffToggle />
+        </div>
       </div>
       <RookieSays mood={mood} fixed>
         <p className="pl-text">
@@ -106,11 +111,12 @@ export function EndgameWatch({ id }: { id: string }) {
       <div className="pl-board">
         <Board fen={fen} orientation={drill.side} movable={null} lastMove={cur ? [cur.from, cur.to] : null} marks={marks} />
       </div>
-      {showBox && (
-        <p className="eg-watch-legend">
-          <span className="eg-box-swatch" /> Shaded: the squares the king can still reach — its box. {box.length ? `${box.length} now.` : ''}
-        </p>
-      )}
+      <div className="eg-watch-legend">
+        <span>
+          {cutoff && <><span className="eg-cut-swatch" /> covered by your pieces </>}
+          {showBox && <><span className="eg-box-swatch" /> the king’s box{box.length ? ` (${box.length})` : ''}</>}
+        </span>
+      </div>
       <div className="pl-moves" aria-label="Moves">
         {plies.map((_, i) => (
           <button key={i} className={`pl-move${i === idx - 1 ? ' is-on' : ''}${i >= idx ? ' is-ahead' : ''}${demo.notes[i] ? ' has-note' : ''}`} onClick={() => setIdx(i + 1)}>

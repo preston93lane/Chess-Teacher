@@ -8,6 +8,8 @@ import { navigate, query, useRoute } from '../lib/router';
 import { playSound, soundForSan } from '../lib/sound';
 import { flipColors, judgeDefence, LOSS_TEXT, MAT_LABEL, moveCap, pickRush, rushPoints, type LifeLoss, type RushPos } from '../lib/endgameRush';
 import { Board } from '../components/Board';
+import { CutoffToggle, useCutoff } from '../components/CutoffToggle';
+import { cutoffSquares } from '../lib/endgameCoach';
 import { Button, Header } from '../components/ui';
 
 const LIMITS: Record<string, number | null> = { '3': 180_000, '5': 300_000, survival: null };
@@ -173,6 +175,7 @@ export function EndgameRush() {
   const last = hist[hist.length - 1];
   const myMoves = cur ? hist.filter((m) => m.color === cur.me).length : 0;
   const solved = log.filter((l) => l.ok).length;
+  const cutoff = useCutoff();
   const pars = log.filter((l) => l.ok && l.moves <= l.par).length;
 
   return (
@@ -204,13 +207,14 @@ export function EndgameRush() {
               </span>
             </div>
             <div data-fen={g.fen()} className={`egr-board${flash?.tone === 'bad' ? ' is-bad' : flash?.tone === 'good' ? ' is-good' : ''}`}>
-              <Board fen={g.fen()} orientation={cur.me} movable={phase === 'running' && !thinking && g.turn() === cur.me ? cur.me : null} onMove={onMove} lastMove={last ? [last.from, last.to] : null} />
+              <Board fen={g.fen()} orientation={cur.me} movable={phase === 'running' && !thinking && g.turn() === cur.me ? cur.me : null} onMove={onMove} lastMove={last ? [last.from, last.to] : null} marks={cutoff ? cutoffSquares(g.fen(), cur.me).map((sq) => ({ sq, color: 'cut' as const })) : []} />
             </div>
             <div className={`egr-flash${flash ? ` is-${flash.tone}` : ''}`} aria-live="polite">
               {flash ? flash.text : thinking ? 'Engine defends…' : phase === 'running' ? `Mate in ${cur.pos.par} is possible. Your move.` : ''}
             </div>
           </div>
           <div className="side-col">
+            <CutoffToggle />
             <div className="rush-score">
               <div>
                 <span className="rush-num num">{score}</span>

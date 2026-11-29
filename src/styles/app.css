@@ -583,3 +583,10 @@ button.list-item:hover { background: var(--surface-2); }
 .appearance.is-compact .swatch { padding: 5px; }
 .appearance.is-compact .swatch span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sq-mark-box::before { content: ''; position: absolute; inset: 0; background: rgba(255, 196, 70, 0.38); z-index: 1; }
+.sq-mark-cut::before { content: ''; position: absolute; inset: 0; background: rgba(255, 70, 95, 0.3); z-index: 1; }
+.cutoff-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 99px; font: inherit; font-size: 13px; font-weight: 700;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--muted);
+}
+.cutoff-toggle.is-on { border-color: rgba(255, 70, 95, 0.7); color: var(--text); background: color-mix(in srgb, #ff465f 14%, var(--surface)); }
+.cutoff-toggle { white-space: nowrap; align-self: flex-start; flex: none; }

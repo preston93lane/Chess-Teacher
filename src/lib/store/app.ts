@@ -21,6 +21,8 @@ export interface Settings {
   sound: boolean;
   /** Dots on the squares a selected piece can move to. */
   moveDots: boolean;
+  /** Endgame practice: tint the squares your pieces cover. */
+  cutoffSquares: boolean;
   coachLive: boolean;
   /** Coach comments on what matters before each of your moves. */
   coachTalk: boolean;
@@ -222,6 +224,7 @@ export const defaultSettings: Settings = {
   coordinates: true,
   sound: true,
   moveDots: true,
+  cutoffSquares: true,
   coachLive: true,
   coachTalk: true,
   showEval: true,

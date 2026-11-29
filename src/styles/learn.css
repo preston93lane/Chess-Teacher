@@ -467,3 +467,8 @@
 .eg-watch-head b { font-size: 18px; font-weight: 900; }
 .eg-watch-legend { display: flex; align-items: center; gap: 8px; max-width: 440px; margin: 0 auto 10px; font-size: 13px; color: var(--muted); }
 .eg-box-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; background: rgba(255, 196, 70, 0.6); }
+.eg-watch-legend { flex-wrap: wrap; }
+.eg-watch-legend > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.eg-cut-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: rgba(255, 70, 95, 0.5); }
+.eg-box-swatch { display: inline-block; }
+.eg-watch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }

@@ -8,6 +8,25 @@ import { engine } from './engine/stockfish';
 import { describeMove } from './coach/explain';
 import type { EndgameDrill } from '../data/endgames';
 
+/**
+ * Squares the enemy king may not step on: everything `color`'s pieces attack
+ * (king included), plus squares holding `color`'s defended pieces. Shown as a
+ * red tint so you can see the box closing.
+ */
+export function cutoffSquares(fen: string, color: Color): Square[] {
+  const c = new Chess(fen);
+  const out: Square[] = [];
+  for (let f = 0; f < 8; f++)
+    for (let r = 1; r <= 8; r++) {
+      const sq = (String.fromCharCode(97 + f) + r) as Square;
+      const pc = c.get(sq);
+      if (pc && pc.color === color) continue;
+      if (pc && pc.type === 'k') continue;
+      if (c.isAttacked(sq, color)) out.push(sq);
+    }
+  return out;
+}
+
 /** Squares the king of `def` can walk to without stepping on an attacked square. */
 export function kingBox(fen: string, def: Color): Square[] {
   const c = new Chess(fen);

@@ -21,7 +21,7 @@ export interface Arrow {
 }
 export interface Mark {
   sq: string;
-  color?: 'plan' | 'threat' | 'focus' | 'box';
+  color?: 'plan' | 'threat' | 'focus' | 'box' | 'cut';
 }
 
 export interface BoardProps {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Crosshair, Eye, Footprints, Heart, Lightbulb, RotateCcw, Timer, Undo2, Zap } from 'lucide-react';
-import { bestMove, techniqueHint, whyMove, type BestMove } from '../lib/endgameCoach';
+import { bestMove, cutoffSquares, techniqueHint, whyMove, type BestMove } from '../lib/endgameCoach';
+import { CutoffToggle, useCutoff } from '../components/CutoffToggle';
 import { ENDGAME_DEMOS } from '../data/endgameDemos';
 import { RookieSays } from '../components/Mascot';
 import { Chess, type Color, type Square, type PieceSymbol } from '../lib/chess/core';
@@ -313,6 +314,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
     setShown({ ...b, fen: fenNow, why: whyMove(drill, fenNow, b.san) });
   };
   const demo = ENDGAME_DEMOS[drill.id];
+  const cutoff = useCutoff();
 
   const goalLine =
     drill.goal === 'draw'
@@ -333,6 +335,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
             movable={phase === 'play' && c.turn() === side ? side : null}
             onMove={onMove}
             lastMove={last ? [last.from, last.to] : null}
+            marks={cutoff ? cutoffSquares(c.fen(), side).map((sq) => ({ sq, color: 'cut' as const })) : []}
             arrows={better ? [{ from: better.from, to: better.to, color: 'g' }] : shown && shown.fen === c.fen() ? [{ from: shown.from, to: shown.to, color: 'y' }] : []}
           />
         </div>
@@ -420,6 +423,7 @@ function DrillRunner({ drill }: { drill: EndgameDrill }) {
               <Button variant="secondary" size="sm" icon={<Footprints size={14} />} disabled={phase !== 'play' || finding || c.turn() !== side} onClick={showMove}>{finding ? 'Finding…' : 'Show me the move'}</Button>
               <Button variant="secondary" size="sm" icon={<Undo2 size={14} />} disabled={phase !== 'play' || history.length <= (engineFirst ? 1 : 0)} onClick={takeBack}>Take back</Button>
               <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={restart}>Restart</Button>
+              <CutoffToggle />
             </div>
           )}
           {demo && (

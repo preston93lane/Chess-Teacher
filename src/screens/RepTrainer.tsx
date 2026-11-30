@@ -155,7 +155,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
       setPath([...path, san]);
     }, path.length === 0 ? 250 : 550);
     return () => clearTimeout(id);
-  }, [path, done, myTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, done, myTurn, target?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // End of the line.
   useEffect(() => {
@@ -204,8 +204,10 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
         setGrewText(g.text);
         const grown: TrainLine = { id: `grow:${key(g.path)}`, name: line.name, sans: g.path };
         if (g.kind === 'deeper') {
-          // Keep going: the opponent plays the new move and you learn your answer.
+          // Keep going: the opponent plays the new move and you learn your answer,
+          // then the next run replays the longer line from memory.
           setGrownTarget(grown);
+          nextFirst.current = grown.id;
           finishedRef.current = false;
         } else {
           // Teach the new branch on the next run.
@@ -400,7 +402,7 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
                 ) : (
                   <>
                     <h3>{failed.size === 0 ? <><Check size={18} className="inline-icon" /> Clean</> : `${failed.size} slip${failed.size === 1 ? '' : 's'}`}</h3>
-                    <p className="muted small">End of your preparation in this line.</p>
+                    <p className="muted small">{grownTarget ? 'New moves learned. Next you’ll play the longer line from memory.' : 'End of your preparation in this line.'}</p>
                   </>
                 )}
               </div>
@@ -432,7 +434,10 @@ function Trainer({ opening, side, mode, lineId, onlyLearned, surpriseInit }: { o
               <Button icon={<Shuffle size={16} />} onClick={() => navigate(`/reptrain/${oid}/tree?side=${side}`, true)}>Mixed</Button>
             </>
           ) : sessionOver ? (
+            <>
+            <Button variant="secondary" onClick={() => navigate(homeOf(opening))}>Done</Button>
             <Button icon={<Repeat size={16} />} onClick={() => { setSession({ runs: 0, clean: 0, moves: 0, misses: 0, weak: [] }); restart(); }}>Another {RUNS}</Button>
+            </>
           ) : (
             <Button icon={<ArrowRight size={16} />} onClick={restart}>Next line ({session.runs + 1}/{RUNS})</Button>
           )}
